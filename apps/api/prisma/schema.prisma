@@ -1,0 +1,51 @@
+// Generate the client beside the API source so TypeScript builds it with the server.
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Contact {
+  id          String       @id @default(cuid())
+  firstName   String
+  lastName    String
+  // Store normalized values separately so the UI can display the original spelling and phone.
+  searchName  String
+  // SQLite allows multiple nulls while enforcing uniqueness for populated email addresses.
+  email       String?      @unique
+  phone       String?
+  phoneDigits String?
+  company     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  // Every effective edit must match and increment this version.
+  version     Int          @default(1)
+  tags        ContactTag[]
+
+  // ID breaks ties when multiple contacts share a name or creation time.
+  @@index([searchName, id])
+  @@index([createdAt, id])
+}
+
+model Tag {
+  id       String       @id @default(cuid())
+  name     String       @unique
+  contacts ContactTag[]
+}
+
+// Each row assigns one reusable tag to one contact.
+model ContactTag {
+  contactId String
+  tagId     String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  // Prevent duplicate assignments and support lookups in either direction.
+  @@id([contactId, tagId])
+  @@index([tagId, contactId])
+}
