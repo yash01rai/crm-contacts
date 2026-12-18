@@ -1,0 +1,46 @@
+import type { ApiErrorResponse } from '@crm/contracts'
+import express, { type ErrorRequestHandler } from 'express'
+import { listContacts } from './contacts/list-contacts.js'
+
+export const app = express()
+
+app.get('/api/contacts', async (request, response) => {
+  // Omitting q requests the initial list. Validate again here because callers can bypass the form.
+  const query = request.query.q ?? ''
+  // Repeated q parameters can produce an array, but this endpoint accepts one search term.
+  if (typeof query !== 'string' || query.trim().length === 1 || query.length > 100) {
+    const error: ApiErrorResponse = {
+      code: 'INVALID_QUERY',
+      message: 'Search must be empty or between 2 and 100 characters.',
+    }
+    response.status(400).json(error)
+    return
+  }
+
+  response.json(await listContacts({ q: query }))
+})
+
+const handleError: ErrorRequestHandler = (error: unknown, request, response, next) => {
+  // Express must finish handling a partially sent response to avoid writing headers twice.
+  if (response.headersSent) {
+    next(error)
+    return
+  }
+
+  // Express reports malformed percent-encoded path parameters before the route runs.
+  if (error instanceof URIError && 'status' in error && error.status === 400) {
+    response.status(400).json({
+      code: 'INVALID_PATH',
+      message: 'Invalid URL encoding.',
+    } satisfies ApiErrorResponse)
+    return
+  }
+
+  // Keep diagnostic details on the server and give clients a predictable error code.
+  console.error(request.method, request.path, error)
+  const body: ApiErrorResponse = { code: 'INTERNAL_ERROR', message: 'Could not complete the contact request.' }
+  response.status(500).json(body)
+}
+
+// Register last so failures from the async route reach this handler.
+app.use(handleError)
