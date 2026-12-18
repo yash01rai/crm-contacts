@@ -1,0 +1,165 @@
+/* Shared colors and typography keep the search form and both result layouts consistent. */
+:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #172b25;
+  background: #f5f7f6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --muted: #52645e;
+  --line: #dce5e1;
+  --accent: #156349;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; }
+
+/* Offset the focus ring so it stays distinct from control borders during keyboard use. */
+:focus-visible {
+  outline: 3px solid #167353;
+  outline-offset: 3px;
+}
+
+.top-bar {
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+/* Align the workspace header and contacts directory within the same reading width. */
+.top-bar-inner, .page {
+  width: min(100% - 3rem, 78rem);
+  margin-inline: auto;
+}
+
+.top-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4rem;
+  font-weight: 650;
+}
+
+.workspace-mark, .initials {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.workspace-mark {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  color: white;
+  background: var(--accent);
+}
+
+.page { padding-block: 2.5rem; }
+h1 { margin: 0 0 1.4rem; font-size: 2.1rem; letter-spacing: -0.035em; }
+
+.directory {
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: #fff;
+}
+
+/* Let the result count wrap below the search controls when horizontal space runs out. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.9rem 1.5rem;
+  padding: 1.2rem 1.4rem;
+}
+
+label {
+  display: block;
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+}
+
+.search-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.toolbar form { flex: 1 1 26rem; min-width: 0; }
+.search-controls input { flex: 1 1 12rem; min-width: 0; }
+input, button, select { min-height: 2.75rem; border-radius: 0.45rem; padding: 0.5rem 0.75rem; }
+input, select { border: 1px solid #879c94; background: #fff; color: inherit; }
+input[aria-invalid="true"] { border-color: #a12c24; }
+button { cursor: pointer; border: 1px solid transparent; font-weight: 650; color: white; background: var(--accent); }
+button:hover { background: #104c38; }
+button.secondary { border-color: #879c94; background: white; color: #243c32; }
+button.secondary:hover { background: #eef4f1; }
+button.secondary:disabled { cursor: default; background: #f5f7f6; color: #687973; border-color: var(--line); }
+
+
+.hint, .status {
+  margin: 0.45rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.hint.invalid, .list-message [role="alert"] { color: #a12c24; }
+.list-message { border-top: 1px solid var(--line); margin: 0; padding: 1.4rem; }
+.list-message p { margin: 0 0 0.75rem; }
+/* Keep wide cell content scrollable inside the table instead of widening the page. */
+.table-scroll { overflow-x: auto; border-top: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; text-align: start; font-size: 0.875rem; }
+th, td { padding: 0.9rem 0.85rem; text-align: left; }
+th:first-child, td:first-child { padding-inline-start: 1.4rem; }
+th:last-child, td:last-child { padding-inline-end: 1.4rem; }
+thead th { color: var(--muted); background: #f7f9f8; white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--line); }
+tbody td { color: #31443e; }
+
+.contact-name { display: inline-flex; align-items: center; gap: 0.625rem; font-weight: 650; }
+.contact-name, .back-link { color: var(--accent); text-decoration: none; }
+.contact-name:hover, .back-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.initials { flex: 0 0 2rem; width: 2rem; height: 2rem; background: #e8f3ed; color: #14573e; font-size: 0.75rem; }
+.tags { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0; margin: 0; }
+.tags li { padding: 0.2rem 0.5rem; border-radius: 2rem; background: #eaf1ed; color: #284f40; font-size: 0.75rem; font-weight: 600; }
+.missing { color: var(--muted); }
+.contact-cards { display: none; }
+
+/* Keep the table caption available to assistive technology without repeating the page title. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Replace the six-column layout with labeled cards before the columns become cramped. */
+@media (max-width: 62rem) {
+  .top-bar-inner, .page { width: calc(100% - 2rem); }
+  .page { padding-block: 1.6rem; }
+  .toolbar { padding: 1rem; }
+  .pagination { padding: 1rem; }
+  .page-buttons { margin-inline-start: auto; }
+  .table-scroll { display: none; }
+  .contact-cards {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1px;
+    overflow: hidden;
+    padding: 0;
+    margin: 0;
+    border-block-start: 1px solid var(--line);
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+    background: var(--line);
+  }
+  .contact-cards > li { min-width: 0; padding: 1rem; background: #fff; }
+  .contact-cards dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.45rem 0.65rem;
+    margin: 0.8rem 0 0;
+    font-size: 0.875rem;
+  }
+  .contact-cards dt { color: var(--muted); }
+  .contact-cards dd { overflow-wrap: anywhere; margin: 0; }
+}
