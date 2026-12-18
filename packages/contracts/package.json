@@ -1,0 +1,6 @@
+{
+  "name": "@crm/contracts",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./src/contacts.ts" } }
+}

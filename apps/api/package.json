@@ -1,0 +1,28 @@
+{
+  "name": "@crm/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import tsx src/server.ts",
+    "start": "node dist/server.js",
+    "db:setup": "prisma generate && npm run db:init",
+    "db:init": "cross-env RUST_LOG=info prisma migrate deploy && node --import tsx prisma/seed.ts",
+    "db:migrate:dev": "cross-env RUST_LOG=info prisma migrate dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@crm/contracts": "*",
+    "@prisma/adapter-better-sqlite3": "^7.0.0",
+    "@prisma/client": "^7.0.0",
+    "express": "^5.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "cross-env": "^10.1.0",
+    "prisma": "^7.0.0",
+    "tsx": "^4.0.0"
+  }
+}
