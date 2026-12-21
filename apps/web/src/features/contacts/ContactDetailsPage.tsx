@@ -78,7 +78,7 @@ function ContactDetails({ id }: { id: string }) {
           </div>
         )}
         {original && (
-          <ContactEditForm original={original} onFinish={didSave => {
+          <ContactEditForm original={original} onReview={setOriginal} onFinish={didSave => {
             setSaved(didSave)
             setOriginal(null)
             // The Edit button returns to the DOM when the form unmounts.

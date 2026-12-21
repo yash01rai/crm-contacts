@@ -3,6 +3,7 @@ import { useBlocker } from 'react-router'
 import type { Contact } from '@crm/contracts'
 import { createDraft, fields, getChanges, validateDraft, type Field } from './contact-draft'
 import { ContactSaveError, useUpdateContact } from './contacts-api'
+import { ContactReview } from './ContactReview'
 
 const discardMessage = 'Discard your unsaved changes?'
 
@@ -31,10 +32,11 @@ function useDraftProtection(dirty: boolean, pending: boolean) {
 
 interface EditProps {
   original: Contact
+  onReview: (latest: Contact) => void
   onFinish: (saved: boolean) => void
 }
 
-export function ContactEditForm({ original, onFinish }: EditProps) {
+export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
   // Initialize once when Edit mounts the form. Refetches must never reset typed input.
   const [draft, setDraft] = useState(() => createDraft(original))
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
@@ -114,9 +116,19 @@ export function ContactEditForm({ original, onFinish }: EditProps) {
       </div>
       {save.isError && (
         <p className="save-error" role="alert" tabIndex={-1} ref={notice}>
-          {latest ? 'Another edit was saved. Your draft is preserved. Cancel to load the latest version.'
+          {latest ? 'Review the newer version below. Your draft is preserved.'
             : problem?.message ?? 'Could not confirm the save. Your draft is here. Try saving again.'}
         </p>
+      )}
+      {latest && (
+        <ContactReview original={original} draft={draft} latest={latest} onApply={merged => {
+          // A reviewed version becomes the new baseline. Save still requires a separate click.
+          onReview(latest)
+          setDraft(merged)
+          save.reset()
+          if (Object.keys(getChanges(latest, merged)).length === 0) onFinish(false)
+          else document.getElementById('firstName')?.focus()
+        }} />
       )}
       <div className="edit-actions">
         <p className="status" role="status">

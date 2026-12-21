@@ -223,4 +223,9 @@ tbody td { color: #31443e; }
   .contact-cards dd { overflow-wrap: anywhere; margin: 0; }
 }
 
-.save-error { color: #a12c24; margin: 0 1.5rem 1.25rem; }
+.edit-review label { display: flex; gap: 0.65rem; align-items: center; }
+button:disabled { background: #e4ebe7; color: #52645e; cursor: default; }
+.save-error, .edit-review { margin: 0 1.5rem 1.25rem; }
+.save-error, .bulk-bar [role=alert] { color: #a12c24; }
+.edit-review { background: #f7f9f8; padding: 1rem; border-radius: 0.6rem; }
+.edit-review fieldset { min-width: 0; margin-bottom: 1rem; border: 1px solid #879c94; }
