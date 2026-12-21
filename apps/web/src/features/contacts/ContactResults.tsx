@@ -1,13 +1,15 @@
 import type { ContactListItem } from '@crm/contracts'
+import { Link } from 'react-router'
 import { ContactTags, dateFormat } from './ContactFields'
 
 // Both layouts show the full name, so screen readers can skip the decorative initials.
 function ContactName({ contact }: { contact: ContactListItem }) {
   return (
-    <span className="contact-name">
+    // Push a history entry so returning restores the list URL, including its cursor.
+    <Link className="contact-name" to={`/contacts/${encodeURIComponent(contact.id)}`} state={{ fromContacts: true }}>
       <span className="initials" aria-hidden="true">{contact.firstName[0]}{contact.lastName[0]}</span>
       {contact.firstName} {contact.lastName}
-    </span>
+    </Link>
   )
 }
 

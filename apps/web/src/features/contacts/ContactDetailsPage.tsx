@@ -1,0 +1,76 @@
+import { useEffect, useRef } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { ContactNotFoundError, useContact } from './contacts-api'
+import { ContactTags, dateFormat } from './ContactFields'
+
+export function ContactDetailsPage() {
+  // This component mounts only for /contacts/:id. A direct visit needs no list data.
+  const { id } = useParams<'id'>()
+  return <ContactDetails key={id} id={id!} />
+}
+
+function ContactDetails({ id }: { id: string }) {
+  const contact = useContact(id)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const backButton = useRef<HTMLButtonElement>(null)
+  const person = contact.data
+  const title = person ? `${person.firstName} ${person.lastName}` : 'Contact details'
+
+  // Move keyboard focus on entry, without stealing it again on background refetches.
+  useEffect(() => {
+    backButton.current?.focus()
+  }, [id])
+
+  useEffect(() => {
+    const previousTitle = document.title
+    document.title = `${title} | CRM Workspace`
+    return () => { document.title = previousTitle }
+  }, [title])
+
+  function backToContacts() {
+    // A direct link or new tab may have an unrelated previous history entry.
+    if (location.state?.fromContacts) navigate(-1)
+    else navigate('/', { replace: true })
+  }
+
+  return (
+    <main className="page contact-details">
+      <button ref={backButton} className="back-link" onClick={backToContacts}>
+        <span aria-hidden="true">←</span> Back to contacts
+      </button>
+      <article className="directory">
+        <header className="profile-heading">
+          {person && (
+            <span className="initials" aria-hidden="true">{person.firstName[0]}{person.lastName[0]}</span>
+          )}
+          <h1>{title}</h1>
+        </header>
+        {contact.isPending && <p className="list-message" role="status">Loading contact…</p>}
+        {contact.isError && (
+          <div className="list-message">
+            {/* Missing contacts have no retry action. Transient failures can be retried in place. */}
+            {contact.error instanceof ContactNotFoundError ? (
+              <p role="alert">Contact not found.</p>
+            ) : (
+              <>
+                <p role="alert">Could not load this contact.</p>
+                <button className="secondary" onClick={() => void contact.refetch()}>Try again</button>
+              </>
+            )}
+          </div>
+        )}
+        {person && (
+          <dl className="profile-fields">
+            <div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
+            <div><dt>Phone</dt><dd>{person.phone ?? '—'}</dd></div>
+            <div><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
+            <div><dt>Tags</dt><dd><ContactTags tags={person.tags} /></dd></div>
+            <div><dt>Created</dt><dd><time dateTime={person.createdAt}>{dateFormat.format(new Date(person.createdAt))}</time></dd></div>
+            <div><dt>Last updated</dt><dd><time dateTime={person.updatedAt}>{dateFormat.format(new Date(person.updatedAt))}</time></dd></div>
+          </dl>
+        )}
+      </article>
+    </main>
+  )
+}

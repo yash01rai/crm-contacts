@@ -3,13 +3,16 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { ContactsPage } from './features/contacts/ContactsPage'
+import { ContactDetailsPage } from './features/contacts/ContactDetailsPage'
 import './styles.css'
 
 // Create the in-memory cache once so React renders can reuse earlier search results.
 const queryClient = new QueryClient()
 
+// TanStack Query still owns server data, so these routes need no loaders.
 const router = createBrowserRouter([
   { path: '/', element: <ContactsPage /> },
+  { path: '/contacts/:id', element: <ContactDetailsPage /> },
 ])
 
 // StrictMode checks component behavior in development. The provider lets every
@@ -17,6 +20,7 @@ const router = createBrowserRouter([
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      {/* Only the active page changes. Both routes share the workspace header and cache. */}
       <header className="top-bar">
         <div className="top-bar-inner"><span className="workspace-mark" aria-hidden="true">C</span> CRM Workspace</div>
       </header>

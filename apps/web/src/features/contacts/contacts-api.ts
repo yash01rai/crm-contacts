@@ -1,7 +1,10 @@
-import type { ContactListCriteria, ContactListResponse, ContactOptions, ContactPageParams } from '@crm/contracts'
+import type { Contact, ContactListCriteria, ContactListResponse, ContactOptions, ContactPageParams } from '@crm/contracts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 export class InvalidCursorError extends Error {}
+export class ContactNotFoundError extends Error {}
+
+const detailKey = (id: string) => ['contacts', 'detail', id] as const
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   // Forward TanStack Query's signal so it can cancel a superseded request.
@@ -9,6 +12,9 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
   // Fetch resolves even for HTTP 400 and 500. Throw so the page shows its retry UI.
   if (!response.ok) {
+    if (response.status === 404 && (await response.json()).code === 'CONTACT_NOT_FOUND') {
+      throw new ContactNotFoundError('Contact not found.')
+    }
     // A stale bookmark needs a fresh boundary. Retrying the same URL would fail again.
     if (response.status === 400 && (await response.json()).code === 'INVALID_CURSOR') {
       throw new InvalidCursorError('This page link is invalid for the current search.')
@@ -18,6 +24,21 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
   // TanStack Query caches the parsed object returned by this function.
   return response.json()
+}
+
+export function useContact(id: string) {
+  return useQuery({
+    // All links to this ID share the same entry, independent of the originating filters.
+    // Never show the previously viewed person while a different ID is loading.
+    queryKey: detailKey(id),
+    queryFn: ({ signal }) => {
+      // The options catalog owns this API path and returns a different response shape.
+      if (id.toLowerCase() === 'options') throw new ContactNotFoundError('Contact not found.')
+      return fetchJson<Contact>(`/api/contacts/${encodeURIComponent(id)}`, signal)
+    },
+    staleTime: 15_000,
+    retry: false,
+  })
 }
 
 // Keep options independent so a search with no results still offers every choice.
