@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js'
 import { database } from '../lib/database.js'
 import { contactFields, toContact } from './contact.js'
 import { normalizeSearchText, phoneDigits } from './normalize.js'
+import { encodeCursor, firstPage, type Boundary, type PageRequest } from './pagination.js'
 
 export async function getContactOptions(): Promise<ContactOptions> {
   // Let SQLite deduplicate company names before sending rows to the API.
@@ -40,18 +41,59 @@ function listConditions({ q, company, tagId }: ContactListCriteria) {
   return conditions
 }
 
-export async function listContacts(criteria: ContactListCriteria): Promise<ContactListResponse> {
+// A backward scan finds the closest preceding rows. Both components of the
+// sort pair must switch directions together, including the unique tie-breaker.
+function pageQuery(criteria: ContactListCriteria, page: PageRequest) {
   const conditions = listConditions(criteria)
+  const ascending = page.backwards ? page.order === 'desc' : page.order === 'asc'
+  const direction = ascending ? Prisma.sql`ASC` : Prisma.sql`DESC`
+  const column = page.sort === 'name' ? Prisma.sql`searchName` : Prisma.sql`createdAt`
+  if (page.boundary) {
+    const { value, id } = page.boundary
+    const comparison = ascending ? Prisma.sql`>` : Prisma.sql`<`
+    conditions.push(Prisma.sql`(${column}, id) ${comparison} (${value}, ${id})`)
+  }
+
+  // Preserve SQLite's exact timestamp spelling in the cursor. ISO conversion
+  // can change +00:00 to Z and break equality at a tied timestamp.
   const where = conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty
-  return database.$transaction(async transaction => {
-    const matches = await transaction.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT id FROM Contact ${where} ORDER BY searchName, id LIMIT 25
-    `)
+  return Prisma.sql`
+    SELECT id, CAST(${column} AS TEXT) AS value FROM Contact
+    ${where}
+    ORDER BY ${column} ${direction}, id ${direction}
+    LIMIT ${page.limit + 1}
+  `
+}
+
+export async function listContacts(
+  criteria: ContactListCriteria,
+  page = firstPage(criteria),
+): Promise<ContactListResponse> {
+  // Keep the boundary lookup and contact details on the same database snapshot.
+  return database.$transaction(async (transaction) => {
+    const matches = await transaction.$queryRaw<Boundary[]>(pageQuery(criteria, page))
+    // The extra match only signals another page. Trim it before reversing the scan.
+    const more = matches.length > page.limit
+    const visible = matches.slice(0, page.limit)
+    if (page.backwards) visible.reverse()
+
+    const first = visible[0]
+    const last = visible.at(-1)
+    const hasPrevious = page.backwards ? more : Boolean(page.boundary)
+    const hasNext = page.backwards ? Boolean(page.boundary) : more
+    const pagination = {
+      previousCursor: first && hasPrevious ? encodeCursor(page.context, first) : null,
+      nextCursor: last && hasNext ? encodeCursor(page.context, last) : null,
+    }
+    if (!visible.length) return { contacts: [], pagination }
+
+    // IN does not preserve ID order. Reapply the display order when loading all tags.
+    const orderBy = page.sort === 'name' ? { searchName: page.order } : { createdAt: page.order }
     const rows = await transaction.contact.findMany({
-      where: { id: { in: matches.map(row => row.id) } },
-      orderBy: [{ searchName: 'asc' }, { id: 'asc' }],
+      where: { id: { in: visible.map(({ id }) => id) } },
+      orderBy: [orderBy, { id: page.order }],
       select: contactFields,
     })
-    return { contacts: rows.map(toContact) }
+    return { contacts: rows.map(toContact), pagination }
   })
 }

@@ -1,5 +1,7 @@
-import type { ContactListCriteria, ContactListResponse, ContactOptions } from '@crm/contracts'
+import type { ContactListCriteria, ContactListResponse, ContactOptions, ContactPageParams } from '@crm/contracts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+
+export class InvalidCursorError extends Error {}
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   // Forward TanStack Query's signal so it can cancel a superseded request.
@@ -7,6 +9,10 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
   // Fetch resolves even for HTTP 400 and 500. Throw so the page shows its retry UI.
   if (!response.ok) {
+    // A stale bookmark needs a fresh boundary. Retrying the same URL would fail again.
+    if (response.status === 400 && (await response.json()).code === 'INVALID_CURSOR') {
+      throw new InvalidCursorError('This page link is invalid for the current search.')
+    }
     throw new Error('Could not load contacts.')
   }
 
@@ -24,7 +30,7 @@ export function useContactOptions() {
   })
 }
 
-export function useContacts(criteria: ContactListCriteria) {
+export function useContacts(criteria: ContactListCriteria & ContactPageParams) {
   return useQuery({
     // The same criteria identify the cached result and determine the actual request.
     queryKey: ['contacts', 'list', criteria],

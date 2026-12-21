@@ -1,6 +1,7 @@
 import type { ApiErrorResponse } from '@crm/contracts'
 import express, { type ErrorRequestHandler } from 'express'
 import { getContactOptions, listContacts } from './contacts/list-contacts.js'
+import { parsePage } from './contacts/pagination.js'
 
 export const app = express()
 
@@ -34,7 +35,14 @@ app.get('/api/contacts', async (request, response) => {
     return
   }
 
-  response.json(await listContacts({ q: query, company, tagId }))
+  // Validate the cursor against the same search and filters used by the database.
+  const criteria = { q: query, company, tagId }
+  const page = parsePage(request.query, criteria)
+  if ('code' in page) {
+    response.status(400).json(page)
+    return
+  }
+  response.json(await listContacts(criteria, page))
 })
 
 const handleError: ErrorRequestHandler = (error: unknown, request, response, next) => {

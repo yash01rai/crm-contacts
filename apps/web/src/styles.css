@@ -98,6 +98,20 @@ button.secondary { border-color: #879c94; background: white; color: #243c32; }
 button.secondary:hover { background: #eef4f1; }
 button.secondary:disabled { cursor: default; background: #f5f7f6; color: #687973; border-color: var(--line); }
 
+/* Let the page controls wrap as a pair, including on narrow mobile screens. */
+.pagination, .pagination label, .page-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.pagination {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 1rem 1.4rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.pagination label, .pagination .status { margin: 0; }
 
 .hint, .status {
   margin: 0.45rem 0 0;
