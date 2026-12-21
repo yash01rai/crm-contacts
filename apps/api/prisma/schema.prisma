@@ -26,10 +26,28 @@ model Contact {
   // Every effective edit must match and increment this version.
   version     Int          @default(1)
   tags        ContactTag[]
+  activities  ContactActivity[]
 
   // ID breaks ties when multiple contacts share a name or creation time.
   @@index([searchName, id])
   @@index([createdAt, id])
+}
+
+enum ActivityType {
+  CONTACT_UPDATED
+  TAG_ADDED
+  TAG_REMOVED
+}
+
+model ContactActivity {
+  id        String       @id @default(cuid())
+  contactId String
+  type      ActivityType
+  createdAt DateTime     @default(now())
+  contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  // Fetch one contact's newest events with deterministic ordering for tied times.
+  @@index([contactId, createdAt, id])
 }
 
 model Tag {

@@ -1,11 +1,14 @@
-import type { ApiErrorResponse } from '@crm/contracts'
+import type { ApiErrorResponse, UpdateContactError } from '@crm/contracts'
+import { recentActivity } from './contacts/contact-activity.js'
+import { updateContactSchema } from './contacts/contact-validation.js'
+import { updateContact } from './contacts/update-contact.js'
 import express, { type ErrorRequestHandler } from 'express'
 import { getContactById } from './contacts/contact.js'
 import { getContactOptions, listContacts } from './contacts/list-contacts.js'
 import { parsePage } from './contacts/pagination.js'
 
 export const app = express()
-const missing = { code: 'CONTACT_NOT_FOUND', message: 'Contact not found.' } satisfies ApiErrorResponse
+const missing = { code: 'CONTACT_NOT_FOUND', message: 'Contact not found.' } satisfies UpdateContactError
 
 // Keep the full catalog available even when the active list has zero matches.
 app.get('/api/contacts/options', async (_request, response) => {
@@ -21,6 +24,50 @@ app.get('/api/contacts/:id', async (request, response) => {
   }
 
   response.json(contact)
+})
+
+app.get('/api/contacts/:id/activity', async (request, response) => {
+  const events = await recentActivity(request.params.id)
+  if (!events) response.status(404).json(missing)
+  else response.json(events)
+})
+
+// Limit parsing to this write route. The public contract accepts five short fields.
+app.patch('/api/contacts/:id', express.json({ limit: '16kb' }), async (request, response) => {
+  const parsed = updateContactSchema.safeParse(request.body)
+  if (!parsed.success) {
+    // Keep the first message for each input. Root errors describe the request itself.
+    const fieldErrors: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path.at(-1) ?? 'request')
+      fieldErrors[key] ??= issue.message
+    }
+    response.status(400).json({
+      code: 'VALIDATION_ERROR', message: 'Check the submitted fields.', fieldErrors,
+    } satisfies UpdateContactError)
+    return
+  }
+
+  // Distinct conflict codes let the editor choose between inline feedback and draft review.
+  const result = await updateContact(request.params.id, parsed.data)
+  switch (result.status) {
+    case 'missing':
+      response.status(404).json(missing)
+      break
+    case 'duplicate':
+      response.status(409).json({
+        code: 'EMAIL_IN_USE', message: 'Email already in use.',
+        fieldErrors: { email: 'Another contact already uses this email.' },
+      } satisfies UpdateContactError)
+      break
+    case 'stale':
+      response.status(409).json({
+        code: 'STALE_CONTACT_VERSION', message: 'This contact has changed.', latest: result.latest,
+      } satisfies UpdateContactError)
+      break
+    case 'saved':
+      response.json(result.contact)
+  }
 })
 
 app.get('/api/contacts', async (request, response) => {
@@ -63,6 +110,17 @@ const handleError: ErrorRequestHandler = (error: unknown, request, response, nex
   if (response.headersSent) {
     next(error)
     return
+  }
+
+  // Parser errors occur before Zod runs. Never echo submitted contact data in the response.
+  if (error instanceof Error && 'type' in error) {
+    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+      const large = error.type === 'entity.too.large'
+      response.status(large ? 413 : 400).json({
+        code: 'VALIDATION_ERROR', message: large ? 'Request too large.' : 'Invalid JSON.', fieldErrors: {},
+      } satisfies UpdateContactError)
+      return
+    }
   }
 
   // Express reports malformed percent-encoded path parameters before the route runs.

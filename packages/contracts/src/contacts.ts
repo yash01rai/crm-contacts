@@ -56,3 +56,25 @@ export interface ApiErrorResponse {
   code: string
   message: string
 }
+
+// Omission preserves a field. Explicit null clears a nullable field.
+export type ContactChanges = Partial<Pick<Contact, 'firstName' | 'lastName' | 'email' | 'phone' | 'company'>>
+
+export interface UpdateContactRequest {
+  version: number
+  changes: ContactChanges
+}
+
+export interface ContactActivity {
+  id: string
+  contactId: string
+  type: 'CONTACT_UPDATED' | 'TAG_ADDED' | 'TAG_REMOVED'
+  createdAt: string
+}
+
+// Both conflicts use HTTP 409. Only stale edits require a fresh snapshot.
+export type UpdateContactError =
+  | { code: 'VALIDATION_ERROR'; message: string; fieldErrors: Record<string, string> }
+  | { code: 'EMAIL_IN_USE'; message: string; fieldErrors: { email: string } }
+  | { code: 'STALE_CONTACT_VERSION'; message: string; latest: Contact }
+  | { code: 'CONTACT_NOT_FOUND'; message: string }
