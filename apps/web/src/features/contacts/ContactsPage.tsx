@@ -94,7 +94,8 @@ export function ContactsPage() {
               : query ? 'No contacts match this search.' : 'No contacts yet.'}
           </p>
         )}
-        {rows.length > 0 && <ContactResults contacts={rows} />}
+        {/* Selection belongs to this page only. A new search or cursor starts empty. */}
+        {rows.length > 0 && <ContactResults key={JSON.stringify(criteria)} contacts={rows} busy={busy} />}
         <nav className="pagination" aria-label="Contact pages">
           <label>
             Rows per page

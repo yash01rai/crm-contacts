@@ -6,8 +6,10 @@ import express, { type ErrorRequestHandler } from 'express'
 import { getContactById } from './contacts/contact.js'
 import { getContactOptions, listContacts } from './contacts/list-contacts.js'
 import { parsePage } from './contacts/pagination.js'
+import { tagRoutes } from './contacts/tag-routes.js'
 
 export const app = express()
+app.use('/api/contacts', tagRoutes)
 const missing = { code: 'CONTACT_NOT_FOUND', message: 'Contact not found.' } satisfies UpdateContactError
 
 // Keep the full catalog available even when the active list has zero matches.

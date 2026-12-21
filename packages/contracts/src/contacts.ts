@@ -69,7 +69,18 @@ export interface ContactActivity {
   id: string
   contactId: string
   type: 'CONTACT_UPDATED' | 'TAG_ADDED' | 'TAG_REMOVED'
+  tagName: string | null
   createdAt: string
+}
+
+export interface BulkTagRequest {
+  contactIds: string[]
+  tagId: string
+}
+
+export interface BulkTagResult {
+  added: number
+  alreadyAssigned: number
 }
 
 // Both conflicts use HTTP 409. Only stale edits require a fresh snapshot.

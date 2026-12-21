@@ -1,0 +1,31 @@
+import type { Contact } from '@crm/contracts'
+import { useContactOptions, useContactTag } from './contacts-api'
+
+export function TagEditor({ contact }: { contact: Contact }) {
+  const options = useContactOptions()
+  const change = useContactTag(contact.id)
+  // A toggle represents one membership. Keep assigned tags removable even if options fail.
+  const tags = options.data?.tags ?? contact.tags
+  return (
+    <section className="tag-editor" aria-label="Manage tags">
+      <h2>Tags</h2>
+      <div className="tag-buttons">
+        {tags.map(tag => {
+          const active = contact.tags.some(item => item.id === tag.id)
+          return (
+            <button key={tag.id} aria-pressed={active} disabled={change.isPending}
+              onClick={() => change.mutate({ tagId: tag.id, assigned: !active })}>
+              <span aria-hidden="true">{active ? '✓' : '+'}</span> {tag.name}
+            </button>
+          )
+        })}
+      </div>
+      <p className="hint" role="status">
+        {change.isPending ? 'Updating tags…' : options.isPending ? 'Loading tags…'
+          : change.isSuccess ? 'Tags updated.' : 'Select a tag to add or remove it immediately.'}
+      </p>
+      {options.isError && <button className="secondary" onClick={() => void options.refetch()}>Retry loading tags</button>}
+      {change.isError && <p className="hint invalid" role="alert">Could not confirm the tag change. Select it again to retry.</p>}
+    </section>
+  )
+}

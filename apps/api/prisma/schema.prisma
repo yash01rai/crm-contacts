@@ -43,6 +43,8 @@ model ContactActivity {
   id        String       @id @default(cuid())
   contactId String
   type      ActivityType
+  // Preserve the label shown when a tag changed, even if the catalog later changes.
+  tagName   String?
   createdAt DateTime     @default(now())
   contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
 

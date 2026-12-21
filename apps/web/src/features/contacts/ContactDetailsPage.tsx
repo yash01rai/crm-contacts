@@ -4,6 +4,8 @@ import { ContactEditForm } from './ContactEditForm'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ContactNotFoundError, useContact } from './contacts-api'
 import { ContactTags, dateFormat } from './ContactFields'
+import { ContactActivity } from './ContactActivity'
+import { TagEditor } from './TagEditor'
 
 export function ContactDetailsPage() {
   // This component mounts only for /contacts/:id. A direct visit needs no list data.
@@ -94,12 +96,15 @@ function ContactDetails({ id }: { id: string }) {
                 <div><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
               </>
             )}
-            <div><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? person).tags} /></dd></div>
+            {/* Tags are outside the draft, so show the latest known set instead of the edit baseline. */}
+            {original && <div><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? original).tags} /></dd></div>}
             <div><dt>Created</dt><dd><time dateTime={person.createdAt}>{dateFormat.format(new Date(person.createdAt))}</time></dd></div>
             <div><dt>Last updated</dt><dd><time dateTime={person.updatedAt}>{dateFormat.format(new Date(person.updatedAt))}</time></dd></div>
           </dl>
         )}
+        {person && !original && <TagEditor contact={person} />}
       </article>
+      {person && <ContactActivity id={id} />}
     </main>
   )
 }

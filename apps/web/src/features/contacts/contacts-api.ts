@@ -1,5 +1,5 @@
 import type { Contact, ContactListCriteria, ContactListResponse, ContactOptions, ContactPageParams } from '@crm/contracts'
-import type { UpdateContactRequest, UpdateContactError } from '@crm/contracts'
+import type { ContactActivity, BulkTagRequest, BulkTagResult, UpdateContactRequest, UpdateContactError } from '@crm/contracts'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 export class InvalidCursorError extends Error {}
@@ -132,5 +132,51 @@ export function useContacts(criteria: ContactListCriteria & ContactPageParams) {
     // Reuse fresh results for 15 seconds. Expiry allows a refetch on a later
     // visit or focus event and does not start a polling timer.
     staleTime: 15_000,
+  })
+}
+
+export function useActivity(id: string) {
+  return useQuery({
+    queryKey: ['contacts', 'activity', id],
+    queryFn: ({ signal }) => fetchJson<ContactActivity[]>(`/api/contacts/${encodeURIComponent(id)}/activity`, signal),
+    retry: false,
+  })
+}
+
+// Membership operations are safe to repeat. Show a clear retry message on network failure.
+async function writeTags<T>(url: string, options: RequestInit): Promise<T> {
+  const response = await fetch(url, options)
+  if (!response.ok) throw new Error('Could not update tags.')
+  return response.json()
+}
+
+export function useContactTag(id: string) {
+  const syncContact = useSyncContact(id)
+  return useMutation({
+    mutationFn: ({ tagId, assigned }: { tagId: string; assigned: boolean }) =>
+      writeTags<Contact>(`/api/contacts/${encodeURIComponent(id)}/tags/${encodeURIComponent(tagId)}`,
+        { method: assigned ? 'PUT' : 'DELETE' }),
+    networkMode: 'always',
+    retry: false,
+    onSuccess: saved => syncContact(saved, false),
+  })
+}
+
+export function useBulkTag() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: BulkTagRequest) => writeTags<BulkTagResult>('/api/contacts/bulk-tags', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
+    networkMode: 'always',
+    retry: false,
+    onSuccess: async (_, { contactIds }) => {
+      // The bulk response contains counts only. Refresh any affected cached contacts on revisit.
+      for (const id of contactIds) {
+        void client.invalidateQueries({ queryKey: detailKey(id) })
+        void client.invalidateQueries({ queryKey: ['contacts', 'activity', id] })
+      }
+      await client.invalidateQueries({ queryKey: ['contacts', 'list'] })
+    },
   })
 }
