@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch --import tsx src/server.ts",
     "start": "node dist/server.js",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
     "db:setup": "prisma generate && npm run db:init",
     "db:init": "cross-env RUST_LOG=info prisma migrate deploy && node --import tsx prisma/seed.ts",
     "db:migrate:dev": "cross-env RUST_LOG=info prisma migrate dev",
