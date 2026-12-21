@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useBlocker } from 'react-router'
+import type { Contact } from '@crm/contracts'
+import { createDraft, fields, getChanges, validateDraft, type Field } from './contact-draft'
+import { ContactSaveError, useUpdateContact } from './contacts-api'
+
+const discardMessage = 'Discard your unsaved changes?'
+
+function useDraftProtection(dirty: boolean, pending: boolean) {
+  // Router navigation (including browser Back) stays within the document.
+  const blocker = useBlocker(dirty)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    // An in-flight write might already have committed. A discard prompt would be misleading.
+    if (pending) blocker.reset()
+    else if (window.confirm(discardMessage)) blocker.proceed()
+    else blocker.reset()
+  }, [blocker, pending])
+
+  // Refresh and closing a tab bypass React Router. Only register while edits are pending.
+  useEffect(() => {
+    if (!dirty) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+}
+
+interface EditProps {
+  original: Contact
+  onFinish: (saved: boolean) => void
+}
+
+export function ContactEditForm({ original, onFinish }: EditProps) {
+  // Initialize once when Edit mounts the form. Refetches must never reset typed input.
+  const [draft, setDraft] = useState(() => createDraft(original))
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
+  const save = useUpdateContact(original.id)
+  const notice = useRef<HTMLParagraphElement>(null)
+  const [serverErrors, setServerErrors] = useState<Partial<Record<Field, string>>>({})
+  const problem = save.error instanceof ContactSaveError ? save.error.problem : undefined
+  const latest = problem?.code === 'STALE_CONTACT_VERSION' ? problem.latest : undefined
+  const missing = problem?.code === 'CONTACT_NOT_FOUND'
+  const blocked = save.isPending || Boolean(latest) || missing
+
+  // Recompute from five short strings so undoing the last edit also removes the warning.
+  const changes = getChanges(original, draft)
+  const dirty = Object.keys(changes).length > 0
+  const errors = { ...serverErrors, ...validateDraft(draft) }
+  useDraftProtection(dirty, save.isPending)
+
+  // Wait for React to render the response before directing focus to the feedback.
+  useEffect(() => {
+    if (!save.isError) return
+    const field = fields.find(({ name }) => serverErrors[name])
+    if (field) document.getElementById(field.name)?.focus()
+    else notice.current?.focus()
+  }, [save.isError, serverErrors])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!dirty || blocked) return
+    setTouched(Object.fromEntries(fields.map(({ name }) => [name, true])))
+    // Reveal all errors on submit, moving keyboard focus to the first invalid field.
+    const invalid = fields.find(({ name }) => errors[name])
+    if (invalid) {
+      const input = event.currentTarget.elements.namedItem(invalid.name)
+      if (input instanceof HTMLInputElement) input.focus()
+      return
+    }
+
+    // Only a confirmed save closes the form. Failures leave both snapshots in place.
+    save.mutate({ version: original.version, changes }, {
+      onSuccess: () => onFinish(true),
+      onError: error => {
+        if (error instanceof ContactSaveError && 'fieldErrors' in error.problem) {
+          setServerErrors(error.problem.fieldErrors)
+        }
+      },
+    })
+  }
+
+  return (
+    <form noValidate aria-label="Edit contact" onSubmit={submit} aria-busy={save.isPending}>
+      <div className="profile-fields edit-fields">
+        {fields.map(({ name, label, type, autoComplete }) => {
+          const error = touched[name] && errors[name]
+          const required = name === 'firstName' || name === 'lastName'
+          return (
+            <div key={name}>
+              <label htmlFor={name}>{label}{required && <span aria-hidden="true"> *</span>}</label>
+              <input
+                id={name} name={name} type={type} autoComplete={autoComplete}
+                readOnly={blocked} required={required} value={draft[name]}
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus follows the user's click on Edit, not page load.
+                autoFocus={name === 'firstName'}
+                aria-invalid={Boolean(error)} aria-describedby={error ? name + '-error' : undefined}
+                onBlur={() => setTouched(previous => ({ ...previous, [name]: true }))}
+                onChange={event => {
+                  const value = event.currentTarget.value
+                  setDraft(previous => ({ ...previous, [name]: value }))
+                  // Editing a different field cannot resolve a duplicate email.
+                  if (serverErrors[name]) setServerErrors(previous => ({ ...previous, [name]: undefined }))
+                  if (save.isError) save.reset()
+                }}
+              />
+              {error && <p role="alert" className="hint invalid" id={name + '-error'}>{error}</p>}
+            </div>
+          )
+        })}
+      </div>
+      {save.isError && (
+        <p className="save-error" role="alert" tabIndex={-1} ref={notice}>
+          {latest ? 'Another edit was saved. Your draft is preserved. Cancel to load the latest version.'
+            : problem?.message ?? 'Could not confirm the save. Your draft is here. Try saving again.'}
+        </p>
+      )}
+      <div className="edit-actions">
+        <p className="status" role="status">
+          {save.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'No changes'}
+        </p>
+        <button type="button" className="secondary" disabled={save.isPending} onClick={() => {
+          if (!dirty || window.confirm(discardMessage)) onFinish(false)
+        }}>Cancel</button>
+        <button type="submit" disabled={!dirty || blocked}>Save changes</button>
+      </div>
+    </form>
+  )
+}

@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { Contact } from '@crm/contracts'
+import { ContactEditForm } from './ContactEditForm'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ContactNotFoundError, useContact } from './contacts-api'
 import { ContactTags, dateFormat } from './ContactFields'
@@ -9,12 +11,17 @@ export function ContactDetailsPage() {
   return <ContactDetails key={id} id={id!} />
 }
 
+// A different URL ID gets a fresh editing session, even when the route pattern stays the same.
 function ContactDetails({ id }: { id: string }) {
   const contact = useContact(id)
   const location = useLocation()
   const navigate = useNavigate()
   const backButton = useRef<HTMLButtonElement>(null)
-  const person = contact.data
+  const editButton = useRef<HTMLButtonElement>(null)
+  // Capture the version the user saw on Edit. Cache refreshes replace data independently.
+  const [original, setOriginal] = useState<Contact | null>(null)
+  const [saved, setSaved] = useState(false)
+  const person = original ?? contact.data
   const title = person ? `${person.firstName} ${person.lastName}` : 'Contact details'
 
   // Move keyboard focus on entry, without stealing it again on background refetches.
@@ -45,8 +52,18 @@ function ContactDetails({ id }: { id: string }) {
             <span className="initials" aria-hidden="true">{person.firstName[0]}{person.lastName[0]}</span>
           )}
           <h1>{title}</h1>
+          {person && !original && (
+            <button ref={editButton} onClick={() => {
+              setSaved(false)
+              setOriginal(person)
+            }}>Edit contact</button>
+          )}
         </header>
         {contact.isPending && <p className="list-message" role="status">Loading contact…</p>}
+        {saved && <p className="list-message" role="status">Contact saved.</p>}
+        {original && contact.data && original.version !== contact.data.version && (
+          <p className="list-message" role="status">This contact has changed elsewhere. Your draft is preserved.</p>
+        )}
         {contact.isError && (
           <div className="list-message">
             {/* Missing contacts have no retry action. Transient failures can be retried in place. */}
@@ -60,12 +77,24 @@ function ContactDetails({ id }: { id: string }) {
             )}
           </div>
         )}
+        {original && (
+          <ContactEditForm original={original} onFinish={didSave => {
+            setSaved(didSave)
+            setOriginal(null)
+            // The Edit button returns to the DOM when the form unmounts.
+            requestAnimationFrame(() => editButton.current?.focus())
+          }} />
+        )}
         {person && (
           <dl className="profile-fields">
-            <div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
-            <div><dt>Phone</dt><dd>{person.phone ?? '—'}</dd></div>
-            <div><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
-            <div><dt>Tags</dt><dd><ContactTags tags={person.tags} /></dd></div>
+            {!original && (
+              <>
+                <div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
+                <div><dt>Phone</dt><dd>{person.phone ?? '—'}</dd></div>
+                <div><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
+              </>
+            )}
+            <div><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? person).tags} /></dd></div>
             <div><dt>Created</dt><dd><time dateTime={person.createdAt}>{dateFormat.format(new Date(person.createdAt))}</time></dd></div>
             <div><dt>Last updated</dt><dd><time dateTime={person.updatedAt}>{dateFormat.format(new Date(person.updatedAt))}</time></dd></div>
           </dl>

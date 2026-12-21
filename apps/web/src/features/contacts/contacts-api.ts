@@ -1,10 +1,72 @@
 import type { Contact, ContactListCriteria, ContactListResponse, ContactOptions, ContactPageParams } from '@crm/contracts'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { UpdateContactRequest, UpdateContactError } from '@crm/contracts'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 export class InvalidCursorError extends Error {}
 export class ContactNotFoundError extends Error {}
 
+// Preserve the API code and any field errors or latest snapshot for the editor.
+export class ContactSaveError extends Error {
+  readonly problem: UpdateContactError
+
+  constructor(problem: UpdateContactError) {
+    super(problem.message)
+    this.problem = problem
+  }
+}
+
 const detailKey = (id: string) => ['contacts', 'detail', id] as const
+
+async function patchContact(id: string, request: UpdateContactRequest): Promise<Contact> {
+  const response = await fetch(`/api/contacts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  // Fetch resolves for HTTP failures. Reject them before TanStack Query runs onSuccess.
+  if (!response.ok) {
+    if ([400, 404, 409, 413].includes(response.status)) {
+      throw new ContactSaveError(await response.json())
+    }
+    throw new Error('Save could not be confirmed.')
+  }
+  return response.json()
+}
+
+function useSyncContact(id: string) {
+  const client = useQueryClient()
+
+  return async function syncContact(contact: Contact, refreshCompanies: boolean) {
+    // Stop a GET started before this write from replacing the authoritative response.
+    const queryKey = detailKey(id)
+    await client.cancelQueries({ queryKey })
+    client.setQueryData<Contact>(queryKey, current =>
+      current && current.version > contact.version ? current : contact,
+    )
+
+    // A row may move across filters or cursor pages. Recompute those results on return.
+    void client.invalidateQueries({ queryKey: ['contacts', 'list'] })
+    void client.invalidateQueries({ queryKey: ['contacts', 'activity', id] })
+    if (refreshCompanies) void client.invalidateQueries({ queryKey: ['contacts', 'options'] })
+  }
+}
+
+export function useUpdateContact(id: string) {
+  const syncContact = useSyncContact(id)
+  return useMutation({
+    mutationFn: (request: UpdateContactRequest) => patchContact(id, request),
+    // Never queue a hidden offline save or replay a write after a lost response.
+    networkMode: 'always',
+    retry: false,
+    onSuccess: (saved, request) => syncContact(saved, 'company' in request.changes),
+    onError: error => {
+      if (error instanceof ContactSaveError && error.problem.code === 'STALE_CONTACT_VERSION') {
+        // The cache can learn about another writer without changing the editor's baseline.
+        return syncContact(error.problem.latest, true)
+      }
+    },
+  })
+}
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   // Forward TanStack Query's signal so it can cancel a superseded request.
