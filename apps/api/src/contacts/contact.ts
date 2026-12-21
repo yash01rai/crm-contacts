@@ -1,5 +1,6 @@
 import type { Contact } from '@crm/contracts'
 import type { Prisma } from '../generated/prisma/client.js'
+import { database } from '../lib/database.js'
 
 // Share a field allowlist so both endpoints keep searchName and phoneDigits private.
 export const contactFields = {
@@ -30,4 +31,10 @@ export function toContact({ tags, createdAt, updatedAt, ...fields }: ContactRow)
     updatedAt: updatedAt.toISOString(),
     tags: tags.map(({ tag }) => tag),
   }
+}
+
+export async function getContactById(id: string): Promise<Contact | null> {
+  // The primary key identifies one contact even when names or timestamps match.
+  const row = await database.contact.findUnique({ where: { id }, select: contactFields })
+  return row ? toContact(row) : null
 }

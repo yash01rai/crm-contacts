@@ -1,13 +1,26 @@
 import type { ApiErrorResponse } from '@crm/contracts'
 import express, { type ErrorRequestHandler } from 'express'
+import { getContactById } from './contacts/contact.js'
 import { getContactOptions, listContacts } from './contacts/list-contacts.js'
 import { parsePage } from './contacts/pagination.js'
 
 export const app = express()
+const missing = { code: 'CONTACT_NOT_FOUND', message: 'Contact not found.' } satisfies ApiErrorResponse
 
 // Keep the full catalog available even when the active list has zero matches.
 app.get('/api/contacts/options', async (_request, response) => {
   response.json(await getContactOptions())
+})
+
+// Keep literal paths such as /options above this dynamic ID route.
+app.get('/api/contacts/:id', async (request, response) => {
+  const contact = await getContactById(request.params.id)
+  if (!contact) {
+    response.status(404).json(missing)
+    return
+  }
+
+  response.json(contact)
 })
 
 app.get('/api/contacts', async (request, response) => {
