@@ -84,6 +84,13 @@ label {
 .search-controls input { flex: 1 1 12rem; min-width: 0; }
 input, button, select { min-height: 2.75rem; border-radius: 0.45rem; padding: 0.5rem 0.75rem; }
 input, select { border: 1px solid #879c94; background: #fff; color: inherit; }
+/* Keep native labels and selects together when the toolbar wraps on smaller screens. */
+.filters, .filter-error { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+.filters { flex: 1 1 24rem; min-width: 0; }
+.filters label { min-width: 0; flex: 1 1 9rem; margin: 0; }
+.filters select, .sort-control select { display: block; width: 100%; margin-top: 0.4rem; font-weight: 400; }
+.sort-control { min-width: 10rem; margin: 0; }
+.filter-error { align-items: center; color: #a12c24; }
 input[aria-invalid="true"] { border-color: #a12c24; }
 button { cursor: pointer; border: 1px solid transparent; font-weight: 650; color: white; background: var(--accent); }
 button:hover { background: #104c38; }

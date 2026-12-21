@@ -1,8 +1,13 @@
 import type { ApiErrorResponse } from '@crm/contracts'
 import express, { type ErrorRequestHandler } from 'express'
-import { listContacts } from './contacts/list-contacts.js'
+import { getContactOptions, listContacts } from './contacts/list-contacts.js'
 
 export const app = express()
+
+// Keep the full catalog available even when the active list has zero matches.
+app.get('/api/contacts/options', async (_request, response) => {
+  response.json(await getContactOptions())
+})
 
 app.get('/api/contacts', async (request, response) => {
   // Omitting q requests the initial list. Validate again here because callers can bypass the form.
@@ -17,7 +22,19 @@ app.get('/api/contacts', async (request, response) => {
     return
   }
 
-  response.json(await listContacts({ q: query }))
+  // Reject repeated or malformed values. A well-formed selection that disappeared
+  // since the link was saved simply matches zero rows.
+  const { company = '', tagId = '' } = request.query
+  if (typeof company !== 'string' || typeof tagId !== 'string' ||
+      company.length > 200 || tagId.length > 100 || /[\u0000-\u001f]/.test(company + tagId)) {
+    response.status(400).json({
+      code: 'INVALID_FILTER',
+      message: 'Choose one company and one tag at most.',
+    } satisfies ApiErrorResponse)
+    return
+  }
+
+  response.json(await listContacts({ q: query, company, tagId }))
 })
 
 const handleError: ErrorRequestHandler = (error: unknown, request, response, next) => {

@@ -1,4 +1,4 @@
-import type { ContactListCriteria, ContactListResponse } from '@crm/contracts'
+import type { ContactListCriteria, ContactListResponse, ContactOptions } from '@crm/contracts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -12,6 +12,16 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
   // TanStack Query caches the parsed object returned by this function.
   return response.json()
+}
+
+// Keep options independent so a search with no results still offers every choice.
+export function useContactOptions() {
+  return useQuery({
+    queryKey: ['contacts', 'options'],
+    queryFn: ({ signal }) => fetchJson<ContactOptions>('/api/contacts/options', signal),
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
 }
 
 export function useContacts(criteria: ContactListCriteria) {

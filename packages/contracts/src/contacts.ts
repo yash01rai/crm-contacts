@@ -1,11 +1,19 @@
 // Empty strings represent unrestricted criteria. The browser omits them from the URL.
 export interface ContactListCriteria {
   q: string
+  company: string
+  tagId: string
 }
 
 export interface ContactTagOption {
   id: string
   name: string
+}
+
+// Options describe the whole directory, independent of the currently visible rows.
+export interface ContactOptions {
+  companies: string[]
+  tags: ContactTagOption[]
 }
 
 // Both apps compile against this JSON shape. Runtime validation is a separate concern.

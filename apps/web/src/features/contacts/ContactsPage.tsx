@@ -1,21 +1,17 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useContacts } from './contacts-api'
 import { ContactResults } from './ContactResults'
+import { ContactFilters } from './ContactFilters'
+import { useContactListParams } from './useContactListParams'
 
 export function ContactsPage() {
   // Tie the label and validation hint to this input even if another search form mounts.
   const searchId = useId()
-  const [draft, setDraft] = useState('')
-  const [query, setQuery] = useState('')
-  const criteria = { q: query }
-  const error = draft.trim().length === 1 ? 'Enter at least 2 characters.' : ''
-  function submit() {
-    if (!error) setQuery(draft.trim())
-  }
-  function clear() {
-    setDraft('')
-    setQuery('')
-  }
+  // Only the URL's validated term drives the query key while the user types.
+  const {
+    draft, setDraft, criteria, error, submit, clear, changeView, clearAll,
+  } = useContactListParams()
+  const query = criteria.q
 
   // Read rows straight from the cache so a refetch updates the page without a second copy.
   const contacts = useContacts(criteria)
@@ -54,6 +50,11 @@ export function ContactsPage() {
               {error && query && ` Showing results for “${query}”.`}
             </p>
           </form>
+          <ContactFilters
+            criteria={criteria}
+            setFilter={(name, selection) => changeView({ [name]: selection })}
+            clearAll={clearAll}
+          />
         </div>
         {contacts.isError && (
           <div className="list-message">
@@ -64,7 +65,9 @@ export function ContactsPage() {
         {/* Wait for the request to finish before announcing an empty result. */}
         {contacts.isSuccess && !contacts.isFetching && rows.length === 0 && (
           <p className="list-message">
-            {query ? 'No contacts match this search.' : 'No contacts yet.'}
+            {criteria.company || criteria.tagId
+              ? 'No matching contacts. Try changing the filters.'
+              : query ? 'No contacts match this search.' : 'No contacts yet.'}
           </p>
         )}
         {rows.length > 0 && <ContactResults contacts={rows} />}
