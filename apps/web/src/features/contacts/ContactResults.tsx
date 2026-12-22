@@ -1,6 +1,6 @@
 import type { ContactListItem, ContactPageParams } from '@crm/contracts'
 import { Link } from 'react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Select } from '../../components/Select'
 import { useBulkTag, useContactOptions } from './contacts-api'
@@ -24,6 +24,8 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
   const [tagId, setTagId] = useState('')
   const options = useContactOptions()
   const bulk = useBulkTag()
+  const bulkBar = useRef<HTMLDivElement>(null)
+  const pageCheckbox = useRef<HTMLInputElement>(null)
   // Restrict submissions to visible IDs even if a refetch removes a selected row.
   const ids = contacts.map(contact => contact.id)
   const selected = ids.filter(id => selection.includes(id))
@@ -34,6 +36,8 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
     column !== sort ? undefined : order === 'asc' ? 'ascending' : 'descending'
 
   function select(next: string[]) {
+    // Locked checkboxes stay focusable, so ignore their changes here.
+    if (locked) return
     bulk.reset()
     setSelection(next)
   }
@@ -42,7 +46,7 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
   function checkbox(contact: ContactListItem) {
     const checked = selected.includes(contact.id)
     return (
-      <input type="checkbox" checked={checked} disabled={locked}
+      <input type="checkbox" checked={checked} aria-disabled={locked || undefined}
         aria-label={`Select ${contact.firstName} ${contact.lastName}, ${contact.email ?? contact.id}`}
         onChange={() => select(checked ? selected.filter(id => id !== contact.id) : [...selected, contact.id])} />
     )
@@ -50,10 +54,13 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
 
   return (
     <>
-      <div className={selected.length ? 'bulk-bar selecting' : 'bulk-bar'}>
+      <div ref={bulkBar} className={selected.length ? 'bulk-bar selecting' : 'bulk-bar'}>
         <label>
-          <input type="checkbox" disabled={locked} checked={selected.length === ids.length}
-            ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < ids.length }}
+          <input type="checkbox" aria-disabled={locked || undefined} checked={selected.length === ids.length}
+            ref={node => {
+              pageCheckbox.current = node
+              if (node) node.indeterminate = selected.length > 0 && selected.length < ids.length
+            }}
             onChange={event => select(event.target.checked ? ids : [])} />
           Select page
         </label>
@@ -64,7 +71,11 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
               options={(options.data?.tags ?? []).map(({ id, name }) => ({ value: id, label: name }))}
               onChange={value => { setTagId(value); bulk.reset() }} />
             <Button disabled={locked || !tagId} onClick={() => bulk.mutate(
-              { contactIds: selected, tagId }, { onSuccess: () => setSelection([]) },
+              { contactIds: selected, tagId }, { onSuccess: () => {
+                setSelection([])
+                // These controls disappear with the selection. If focus is still on one, move it to the checkbox.
+                if (bulkBar.current?.contains(document.activeElement)) pageCheckbox.current?.focus()
+              } },
             )}>{bulk.isPending ? 'Assigning…' : `Assign to ${selected.length}`}</Button>
           </>
         )}

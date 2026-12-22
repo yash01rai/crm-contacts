@@ -102,6 +102,7 @@ export function Select({
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (disabled) return
     const { key } = event
     if (event.ctrlKey || event.metaKey) return
     const last = options.length - 1
@@ -138,12 +139,13 @@ export function Select({
     <div ref={root} className={`select ${className}`}>
       <span id={`${id}-label`} className={hideLabel ? 'visually-hidden' : 'field-label'}>{label}</span>
       <div className="select-control">
-        <button ref={trigger} type="button" role="combobox" className="select-trigger" disabled={disabled}
+        <button ref={trigger} type="button" role="combobox" className="select-trigger" aria-disabled={disabled || undefined}
           aria-labelledby={`${id}-label`} aria-haspopup="listbox" aria-expanded={open}
           aria-controls={`${id}-list`} aria-activedescendant={open ? `${id}-${active}` : undefined}
           onClick={() => {
             // Safari does not focus a clicked button, and the keyboard handling depends on focus.
             trigger.current?.focus()
+            if (disabled) return
             if (open) close()
             else show()
           }}

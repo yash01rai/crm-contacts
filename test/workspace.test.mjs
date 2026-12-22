@@ -314,6 +314,66 @@ test('long values and dropdown menus fit phone and desktop sizes', async t => {
   }
 })
 
+test('keyboard focus stays put while pages, tags and bulk changes load', async t => {
+  const page = await open(t, '/')
+  const focused = locator => locator.and(page.locator(':focus')).waitFor()
+  const press = async name => {
+    await button(page, name).focus()
+    await page.keyboard.press('Enter')
+  }
+  // Hold a request open, press the control twice, and check focus before and after the response.
+  async function pressTwice(name, url, done, { busyName = name, next = button(page, name) } = {}) {
+    let release, sent = 0
+    const gate = new Promise(resolve => { release = resolve })
+    await page.route(url, async route => {
+      sent++
+      await gate
+      await route.continue()
+    })
+    try {
+      await press(name)
+      await page.locator('button:focus[aria-disabled="true"]').waitFor()
+      await page.keyboard.press('Enter')
+      await focused(button(page, busyName))
+    } finally { release() }
+    await done.waitFor()
+    await focused(next)
+    assert.equal(sent, 1, `${name} sends one request`)
+    await page.unroute(url)
+  }
+
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await pressTwice('Next', '**/api/contacts?*', page.getByText('6–10 of 18 contacts'))
+  // Previous turns off on the first page and still keeps its place.
+  await pressTwice('Previous', '**/api/contacts?*', page.getByText('1–5 of 18 contacts'))
+  assert.ok(await button(page, 'Previous').isDisabled())
+
+  // The bulk controls disappear after assigning, so focus moves to the checkbox beside them.
+  await page.getByLabel('Select page').check()
+  await choose(page, 'Tag to assign', 'VIP')
+  await pressTwice('Assign to 5', '**/api/contacts/bulk-tags', page.getByText(/^Added to \d/),
+    { busyName: 'Assigning…', next: page.getByLabel('Select page') })
+
+  // Clear all, First page and Try again also disappear, so focus moves to the heading.
+  const heading = page.getByRole('heading', { name: 'Contacts', exact: true })
+  await choose(page, 'Tag', 'Customer')
+  await press('Clear all')
+  await focused(heading)
+  await page.goto(root + '/?after=broken')
+  await press('First page')
+  await focused(heading)
+  await page.route('**/api/contacts?*', route => route.fulfill({ status: 500 }))
+  await page.goto(root + '/?q=Leah')
+  await button(page, 'Try again').waitFor()
+  await page.unroute('**/api/contacts?*')
+  await press('Try again')
+  await focused(heading)
+
+  await page.goto(root + '/contacts/seed-contact-13')
+  await page.getByText('Select a tag to add or remove it immediately.').waitFor()
+  await pressTwice('Prospect', '**/api/contacts/seed-contact-13/tags/*', page.getByText('Tags updated.'))
+})
+
 test('disabled controls ignore hover and show a not-allowed cursor', async t => {
   const page = await open(t, '/')
   const style = locator => locator.evaluate(node => {

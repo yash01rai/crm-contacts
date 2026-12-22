@@ -15,8 +15,10 @@ export function TagEditor({ contact }: { contact: Contact }) {
         {tags.map(tag => {
           const active = contact.tags.some(item => item.id === tag.id)
           return (
-            <button key={tag.id} type="button" className="tag-toggle" data-tag={tag.id} aria-pressed={active} disabled={change.isPending}
-              onClick={() => change.mutate({ tagId: tag.id, assigned: !active })}>
+            <button key={tag.id} type="button" className="tag-toggle" data-tag={tag.id} aria-pressed={active}
+              // Keep keyboard focus on the tag while it saves, and ignore presses until then.
+              aria-disabled={change.isPending || undefined}
+              onClick={() => { if (!change.isPending) change.mutate({ tagId: tag.id, assigned: !active }) }}>
               {tag.name} <Icon name={active ? 'check' : 'plus'} />
             </button>
           )

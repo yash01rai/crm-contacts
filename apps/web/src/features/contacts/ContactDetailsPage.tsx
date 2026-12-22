@@ -77,7 +77,11 @@ function ContactDetails({ id }: { id: string }) {
             ) : (
               <>
                 <p role="alert">Could not load this contact.</p>
-                <Button variant="secondary" onClick={() => void contact.refetch()}>Try again</Button>
+                <Button variant="secondary" onClick={() => {
+                  void contact.refetch()
+                  // This button disappears while the request runs, so return focus to the top control.
+                  backButton.current?.focus()
+                }}>Try again</Button>
               </>
             )}
           </div>

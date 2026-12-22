@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { Select } from '../../components/Select'
@@ -14,6 +14,7 @@ const sizeChoices = pageSizes.map(size => ({ label: String(size), value: String(
 export function ContactsPage() {
   // Tie the label and validation hint to this input even if another search form mounts.
   const searchId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
   // Only the URL's validated term drives the query key while the user types.
   const {
     draft, setDraft, criteria, error, submit, clear, changeView, clearAll, goToPage, searchPending,
@@ -36,9 +37,15 @@ export function ContactsPage() {
     : position ? `${position.start}–${position.end} of ${matches}`
       : contacts.isSuccess ? matches : ''
 
+  // Some buttons disappear once pressed. Move focus to the heading so keyboard users keep their place.
+  function pressAndLeave(action: () => void) {
+    action()
+    heading.current?.focus()
+  }
+
   return (
     <main className="page">
-      <h1>Contacts</h1>
+      <h1 ref={heading} tabIndex={-1}>Contacts</h1>
       {/* Dim rows that belong to the previous request until their replacements arrive. */}
       <section className={contacts.isPlaceholderData ? 'directory outdated' : 'directory'} aria-label="Contact directory">
         <div className="toolbar">
@@ -83,18 +90,18 @@ export function ContactsPage() {
               const selected = sortOptions.find((item) => `${item.sort}-${item.order}` === value)
               if (selected) changeView({ sort: selected.sort, order: selected.order })
             }} />
-          {(criteria.company || criteria.tagId) && <Button variant="secondary" onClick={clearAll}>Clear all</Button>}
+          {(criteria.company || criteria.tagId) && <Button variant="secondary" onClick={() => pressAndLeave(clearAll)}>Clear all</Button>}
         </div>
         {/* A changed directory can leave a valid bookmark past the final row. */}
         {contacts.error instanceof InvalidCursorError || emptyPage ? (
           <div className="list-message">
             <p role="alert">{contacts.error?.message ?? 'This page no longer has any contacts.'}</p>
-            <Button variant="secondary" onClick={() => goToPage({})}>First page</Button>
+            <Button variant="secondary" onClick={() => pressAndLeave(() => goToPage({}))}>First page</Button>
           </div>
         ) : contacts.isError && (
           <div className="list-message">
             <p role="alert">Could not load contacts.</p>
-            <Button variant="secondary" onClick={() => void contacts.refetch()}>Try again</Button>
+            <Button variant="secondary" onClick={() => pressAndLeave(() => void contacts.refetch())}>Try again</Button>
           </div>
         )}
         {/* Wait for the request to finish before announcing an empty result. */}
