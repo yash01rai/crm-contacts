@@ -1,7 +1,7 @@
 import type { Contact } from '@crm/contracts'
 
-// Use the same calendar day on the directory and detail page in every time zone.
-export const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+// Use the reader's time zone, like the activity list, so one edit never shows two different days.
+export const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 // Offer a line break before the @ so a narrow layout doesn't split the domain.
 export function Email({ value }: { value: string | null }) {

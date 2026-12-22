@@ -580,3 +580,23 @@ test('losing the connection shows an error, and reconnecting loads the page', as
   await page.context().setOffline(false)
   await page.getByRole('heading', { name }).waitFor()
 })
+
+test('contact dates and activity show the same local day', async t => {
+  const context = await browser.newContext({ locale: 'en-US', timezoneId: 'Asia/Kolkata' })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(6000)
+  // Late evening in UTC is already the next morning in India.
+  const time = '2026-03-10T20:54:00.000Z'
+  const contact = await (await fetch(root + '/api/contacts/seed-contact-14')).json()
+  await page.route('**/api/contacts/seed-contact-14', route => route.fulfill({ json: { ...contact, updatedAt: time } }))
+  await page.route('**/api/contacts/seed-contact-14/activity', route => route.fulfill({ json: [
+    { id: 'event', contactId: contact.id, type: 'CONTACT_UPDATED', tagName: null, createdAt: time },
+  ] }))
+  await page.goto(root + '/contacts/seed-contact-14')
+  const shown = page.locator(`time[datetime="${time}"]`)
+  await shown.nth(1).waitFor()
+  const texts = await shown.allInnerTexts()
+  assert.equal(texts.length, 2)
+  for (const text of texts) assert.match(text, /^Mar 11, 2026/)
+})
