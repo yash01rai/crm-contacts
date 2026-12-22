@@ -210,3 +210,10 @@ test('a tag-only change elsewhere explains the conflict and keeps both edits', a
   assert.equal(current.company, 'Tag office')
   assert.deepEqual(current.tags.map(tag => tag.id), ['customer', 'lead'])
 })
+
+test('an unknown address offers a way back to the directory', async t => {
+  const page = await open(t, '/does/not/exist')
+  await page.getByRole('heading', { name: 'Page not found' }).waitFor()
+  await page.getByRole('link', { name: 'Go to contacts' }).click()
+  await page.getByRole('heading', { name: 'Contacts', exact: true }).waitFor()
+})

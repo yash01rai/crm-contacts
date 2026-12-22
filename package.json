@@ -13,6 +13,7 @@
     "db:setup": "npm run db:setup -w @crm/api",
     "test": "npm run test --workspaces --if-present",
     "test:browser": "npm run build && node --test test/workspace.test.mjs",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
   },

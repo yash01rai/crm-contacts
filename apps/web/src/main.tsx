@@ -4,15 +4,18 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { ContactsPage } from './features/contacts/ContactsPage'
 import { ContactDetailsPage } from './features/contacts/ContactDetailsPage'
+import { NotFoundPage } from './NotFoundPage'
 import './styles.css'
 
 // Create the in-memory cache once so React renders can reuse earlier search results.
 const queryClient = new QueryClient()
 
+// A data router lets a dirty editor block in-app navigation and browser Back.
 // TanStack Query still owns server data, so these routes need no loaders.
 const router = createBrowserRouter([
   { path: '/', element: <ContactsPage /> },
   { path: '/contacts/:id', element: <ContactDetailsPage /> },
+  { path: '*', element: <NotFoundPage /> },
 ])
 
 // StrictMode checks component behavior in development. The provider lets every
