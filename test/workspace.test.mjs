@@ -600,3 +600,31 @@ test('contact dates and activity show the same local day', async t => {
   assert.equal(texts.length, 2)
   for (const text of texts) assert.match(text, /^Mar 11, 2026/)
 })
+
+test('closing the tab warns only while edits are unsaved', async t => {
+  // Closing a page from open() ends its whole browser context, which skips the warning.
+  const context = await browser.newContext()
+  t.after(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(6000)
+  await page.goto(root + '/contacts/seed-contact-15')
+  await edit(page)
+  await page.fill('#company', 'Unsaved office')
+  const warning = page.waitForEvent('dialog')
+  await page.close({ runBeforeUnload: true })
+  const dialog = await warning
+  assert.equal(dialog.type(), 'beforeunload')
+  await dialog.dismiss()
+  assert.equal(await page.inputValue('#company'), 'Unsaved office')
+
+  await button(page, 'Cancel').click()
+  await button(page, 'Discard changes').click()
+  await button(page, 'Edit contact').waitFor()
+  // With nothing to lose, the tab closes without asking.
+  const outcome = Promise.race([
+    page.waitForEvent('close').then(() => 'closed'),
+    page.waitForEvent('dialog').then(async late => { await late.dismiss(); return 'warned' }, () => 'closed'),
+  ])
+  await page.close({ runBeforeUnload: true })
+  assert.equal(await outcome, 'closed')
+})
