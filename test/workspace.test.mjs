@@ -431,3 +431,129 @@ test('the contact page loads on demand and recovers when its code cannot be fetc
   await button(page, 'Back to contacts').click()
   await page.getByText('1–5 of 18 contacts').waitFor()
 })
+
+const search = page => page.getByRole('searchbox', { name: 'Search contacts' })
+const names = page => page.locator('tbody th').allInnerTexts()
+const listTerm = request => {
+  const url = new URL(request.url())
+  return url.pathname === '/api/contacts' ? url.searchParams.get('q') : null
+}
+
+test('fast typing sends one search after the pause and adds one history entry', async t => {
+  const page = await open(t, '/')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  const terms = []
+  page.on('request', request => { if (listTerm(request)) terms.push(listTerm(request)) })
+  // Drive the page's clock by hand so a slow machine cannot stretch the gaps between keys.
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+  for (const letter of 'casey') {
+    await search(page).press(letter)
+    await page.clock.runFor(200)
+  }
+  await page.clock.runFor(99)
+  assert.equal(page.url(), root + '/')
+  assert.deepEqual(terms, [])
+  await page.clock.runFor(1)
+  await page.clock.resume()
+  await page.waitForURL(root + '/?q=casey')
+  await page.getByText('1–2 of 2 contacts').waitFor()
+  assert.deepEqual(terms, ['casey'])
+  await page.goBack()
+  await page.waitForURL(root + '/')
+  assert.equal(await search(page).inputValue(), '')
+})
+
+// Hold the first search open while a second one finishes.
+async function overtake(page) {
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/api/contacts?q=casey*', async route => {
+    await gate
+    await route.continue()
+  }, { times: 1 })
+  const started = page.waitForRequest(request => listTerm(request) === 'casey')
+  await search(page).fill('casey')
+  await search(page).press('Enter')
+  const first = await started
+  await search(page).fill('leah')
+  await search(page).press('Enter')
+  await page.getByText('1–1 of 1 contact', { exact: true }).waitFor()
+  return { first, release }
+}
+
+test('a newer search cancels the one it replaces', async t => {
+  const page = await open(t, '/')
+  const canceled = page.waitForEvent('requestfailed', request => listTerm(request) === 'casey')
+  const { release } = await overtake(page)
+  try {
+    assert.equal((await canceled).failure().errorText, 'net::ERR_ABORTED')
+  } finally { release() }
+  assert.match((await names(page)).join(), /Leah Nguyen/)
+})
+
+test('a late response never replaces the results of a newer search', async t => {
+  const page = await open(t, '/')
+  // Ignore cancellation so the older response really does arrive last.
+  await page.evaluate(() => {
+    const send = window.fetch
+    window.fetch = (url, options) => send(url, { ...options, signal: undefined })
+  })
+  const { first, release } = await overtake(page)
+  release()
+  await (await first.response()).finished()
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  assert.equal(await search(page).inputValue(), 'leah')
+  assert.equal(page.url(), root + '/?q=leah')
+  assert.match((await names(page)).join(), /^\s*LN\s*Leah Nguyen\s*$/)
+})
+
+test('a shared link opens with the same search, filters, sort and page size', async t => {
+  const page = await open(t, '/?q=ca&company=Northline+Health&tagId=prospect&sort=createdAt&order=desc&limit=10')
+  await page.getByText('1–1 of 1 contact', { exact: true }).waitFor()
+  assert.equal(await search(page).inputValue(), 'ca')
+  for (const [name, value] of [
+    ['Company', 'Northline Health'], ['Tag', 'Prospect'], ['Sort by', 'Newest first'], ['Rows per page', '10'],
+  ]) await select(page, name).getByText(value, { exact: true }).waitFor()
+  assert.match((await names(page)).join(), /Casey Morgan/)
+})
+
+test('an invalid link falls back to defaults and a bad cursor offers the first page', async t => {
+  const page = await open(t, '/?q=c&sort=salary&order=sideways&limit=7')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await page.getByRole('alert').getByText('Enter at least 2 characters.').waitFor()
+  assert.equal(await search(page).inputValue(), 'c')
+  await select(page, 'Sort by').getByText('Name A–Z', { exact: true }).waitFor()
+  await select(page, 'Rows per page').getByText('5', { exact: true }).waitFor()
+  await page.goto(root + '/?after=not-a-cursor')
+  await button(page, 'First page').click()
+  await page.waitForURL(root + '/')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+})
+
+test('Back and Forward restore the search text, controls and results together', async t => {
+  const page = await open(t, '/')
+  const shows = async (text, sort, range) => {
+    await page.getByText(range, { exact: true }).waitFor()
+    await select(page, 'Sort by').getByText(sort, { exact: true }).waitFor()
+    assert.equal(await search(page).inputValue(), text)
+  }
+  await shows('', 'Name A–Z', '1–5 of 18 contacts')
+  await search(page).fill('casey')
+  await shows('casey', 'Name A–Z', '1–2 of 2 contacts')
+  await choose(page, 'Sort by', 'Newest first')
+  await shows('casey', 'Newest first', '1–2 of 2 contacts')
+  await search(page).fill('leah')
+  await shows('leah', 'Newest first', '1–1 of 1 contact')
+  // One character is never applied, so Back must drop it rather than leave it in the field.
+  await search(page).fill('x')
+  await page.goBack()
+  await shows('casey', 'Newest first', '1–2 of 2 contacts')
+  await page.goBack()
+  await shows('casey', 'Name A–Z', '1–2 of 2 contacts')
+  await page.goBack()
+  await shows('', 'Name A–Z', '1–5 of 18 contacts')
+  await page.goForward()
+  await shows('casey', 'Name A–Z', '1–2 of 2 contacts')
+})
