@@ -11,6 +11,7 @@ apps/
   web/src/
     main.tsx                 Router and providers
     NotFoundPage.tsx         Fallback for unknown addresses
+    components/              Button, select, confirmation dialog and icons
     features/contacts/        List, detail, editor, list URL state, contact API hooks
   api/
     prisma/                  Schema, migrations, seed script
@@ -37,7 +38,7 @@ Normalize emails with trim and lowercase, store blanks as NULL, and enforce uniq
 
 | Method and path | Contract |
 | --- | --- |
-| `GET /api/contacts` | Accepts `q`, `tagId`, `company`, `sort=name\|createdAt`, `order=asc\|desc`, `limit`, and one of `after` or `before`. Returns contacts and nullable previous and next cursors. |
+| `GET /api/contacts` | Accepts `q`, `tagId`, `company`, `sort=name\|createdAt`, `order=asc\|desc`, `limit`, and one of `after` or `before`. Returns contacts, nullable previous and next cursors, the `total` matches and the `offset` of this page within them. |
 | `GET /api/contacts/options` | Returns the company filter options and available tags. |
 | `GET /api/contacts/:id` | Returns the contact, assigned tags, and current version. |
 | `PATCH /api/contacts/:id` | Accepts `version` and a partial object of editable fields. Omitted fields are unchanged and explicit null clears optional fields. Returns the updated contact. |
@@ -52,7 +53,11 @@ Use an error envelope with `code`, `message`, and optional `fieldErrors`. Invali
 
 Put the committed query, filters, sort, and cursor in the list URL. Debounce the search draft by about 300 ms and query from two trimmed characters onward. Clear the committed search when the field is cleared and show a hint for a single character. Reset pagination when query, filters, or sort change. Use the complete list parameters as the query key and forward the query's abort signal to the HTTP request. Keep prior rows visible while the next result loads and disable bulk actions on transitional data. Scope selection to the current results view.
 
+The select component follows the ARIA select-only combobox pattern, so it looks the same on every platform and keeps keyboard, typeahead and screen reader support. The trade-off is owning behavior that a native select provides for free, which the browser tests cover.
+
 Use two-way keyset pagination. Encode the boundary sort value, contact ID, and list criteria in an opaque cursor. Validate its shape and criteria on the server. For Previous, query in the reverse direction, then restore display order before returning the rows. Use the first and last displayed records to form the navigation cursors. This makes bookmarked pages and refreshed Previous/Next links work without storing a cursor history. Results can shift if rows are edited between requests. A snapshot across pages is outside the demo scope.
+
+A cursor has no page number, so the API counts the matches and those before the first returned row in the same transaction as the page. The browser derives the range and page number from these counts, and the same counts decide whether Previous and Next exist. The URL holds only the cursor because a stored page number would become wrong once contacts change. Direct jumps to a page number would need offset queries and are left out. Search, filters and sorting cover finding a contact. Counting reads every match, which is fast at this scale. For millions of contacts, cap or cache the total and fetch one extra row to detect the next page.
 
 ## Editing, tags, and activity
 

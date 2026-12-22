@@ -11,6 +11,7 @@ import { chromium } from 'playwright'
 // Serve built React and Express together on a random port. Never edit the demo database.
 const directory = await mkdtemp(join(tmpdir(), 'crm-browser-'))
 process.env.DATABASE_URL = 'file:' + join(directory, 'browser.db')
+process.env.SEED_SET = 'core'
 execFileSync(process.execPath, [process.env.npm_execpath, 'run', 'db:init', '-w', '@crm/api'])
 const { app } = await import('../apps/api/dist/app.js')
 const { database } = await import('../apps/api/dist/lib/database.js')
@@ -39,6 +40,11 @@ async function open(t, path) {
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const edit = page => button(page, 'Edit contact').click()
 const save = page => button(page, 'Save changes').click()
+const select = (page, name) => page.getByRole('combobox', { name, exact: true })
+const choose = async (page, name, option) => {
+  await select(page, name).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
 const saved = page => page.getByText('Contact saved.', { exact: true }).waitFor()
 
 test('duplicate email, failed save, retry, pending controls and filtered list refresh', async t => {
@@ -77,7 +83,8 @@ test('duplicate email, failed save, retry, pending controls and filtered list re
   await button(page, 'Back to contacts').click()
   await page.waitForURL(root + path)
   await page.getByText(/No matching contacts/).waitFor()
-  await page.locator('option', { hasText: 'River Office' }).waitFor({ state: 'attached' })
+  await select(page, 'Company').click()
+  await page.getByRole('option', { name: 'River Office' }).waitFor()
 })
 
 test('two editors resolve overlapping writes and preserve independent edits', async t => {
@@ -118,7 +125,7 @@ test('mobile tag toggle and recent activity survive reload and failed bulk assig
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   await button(page, 'Back to contacts').click()
   await page.getByLabel('Select page').check()
-  await page.getByLabel('Tag to assign').selectOption('vip')
+  await choose(page, 'Tag to assign', 'VIP')
   await page.route('**/api/contacts/bulk-tags', route => route.fulfill({ status: 500 }), { times: 1 })
   await button(page, 'Assign to 5').click()
   await page.getByText(/Could not confirm assignment/).waitFor()
@@ -135,12 +142,16 @@ test('browser Back protects a dirty draft and restores paginated search on confi
   await page.locator('tbody a').first().click()
   await edit(page)
   await page.fill('#firstName', 'Draft')
-  page.once('dialog', dialog => dialog.dismiss())
+  const dialog = page.getByRole('dialog', { name: 'Discard unsaved changes?' })
   await page.goBack()
+  // The safe action has focus, and Escape also keeps the draft.
+  await dialog.getByRole('button', { name: 'Keep editing' }).and(page.locator(':focus')).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
   await page.waitForURL(/contacts\/seed-contact-/)
   assert.equal(await page.inputValue('#firstName'), 'Draft')
-  page.once('dialog', dialog => dialog.accept())
   await button(page, 'Back to contacts').click()
+  await button(page, 'Discard changes').click()
   await page.waitForURL(path)
   assert.equal(await page.getByRole('searchbox').inputValue(), '415')
 })
@@ -216,4 +227,167 @@ test('an unknown address offers a way back to the directory', async t => {
   await page.getByRole('heading', { name: 'Page not found' }).waitFor()
   await page.getByRole('link', { name: 'Go to contacts' }).click()
   await page.getByRole('heading', { name: 'Contacts', exact: true }).waitFor()
+})
+
+test('Cancel confirms before discarding a draft and returns focus to Edit', async t => {
+  const page = await open(t, '/contacts/seed-contact-12')
+  await edit(page)
+  await page.fill('#company', 'Draft office')
+  await button(page, 'Cancel').click()
+  await button(page, 'Keep editing').click()
+  assert.equal(await page.inputValue('#company'), 'Draft office')
+  await button(page, 'Cancel').click()
+  await button(page, 'Discard changes').click()
+  await button(page, 'Edit contact').and(page.locator(':focus')).waitFor()
+  assert.equal(await page.getByText('Draft office').count(), 0)
+})
+
+test('dropdowns work from the keyboard and leave the value alone on Escape', async t => {
+  const page = await open(t, '/')
+  const sort = select(page, 'Sort by')
+  const active = () => page.evaluate(() =>
+    document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.textContent)
+  await sort.focus()
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await sort.getAttribute('aria-expanded'), 'true')
+  assert.equal(await active(), 'Name A–Z')
+  await page.keyboard.press('End')
+  assert.equal(await active(), 'Oldest first')
+  await page.keyboard.press('Escape')
+  assert.equal(await sort.getAttribute('aria-expanded'), 'false')
+  assert.equal(await sort.textContent(), 'Name A–Z')
+  assert.equal(page.url(), root + '/')
+
+  // Typing finds an option by its first letters, then Enter commits it to the URL.
+  await page.keyboard.type('new')
+  assert.equal(await active(), 'Newest first')
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/sort=createdAt&order=desc/)
+  await sort.getByText('Newest first', { exact: true }).waitFor()
+
+  // Space opens and selects even straight after typing, yet still continues a longer name.
+  await sort.press(' ')
+  await page.getByRole('option', { name: 'Newest first', selected: true }).waitFor()
+  await page.keyboard.type('o ')
+  await sort.getByText('Oldest first', { exact: true }).waitFor()
+  await page.keyboard.type('name z')
+  assert.equal(await active(), 'Name Z–A')
+  await page.getByRole('heading', { name: 'Contacts', exact: true }).click()
+  await page.getByRole('listbox').waitFor({ state: 'hidden' })
+})
+
+test('long values and dropdown menus fit phone and desktop sizes', async t => {
+  const url = root + '/api/contacts/seed-contact-16'
+  const { version } = await (await fetch(url)).json()
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, changes: {
+      lastName: 'Featherstonehaugh-Montgomery',
+      email: 'a.very.long.address.without.spaces@regional-planning.example.com',
+      company: 'International Consortium for Sustainable Architecture and Regional Planning',
+    } }),
+  })
+  assert.equal(response.status, 200)
+  const page = await open(t, '/')
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  for (const width of [320, 375, 820, 1280]) {
+    await page.setViewportSize({ width, height: 700 })
+    // The card clips its overflow, so measure the last button against the pager itself.
+    const pager = await page.getByRole('navigation', { name: 'Contact pages' }).boundingBox()
+    const next = await button(page, 'Next').boundingBox()
+    assert.ok(next.x + next.width < pager.x + pager.width, `Next is fully visible at ${width}px`)
+    for (const name of ['Company', 'Tag', 'Sort by', 'Rows per page']) {
+      await select(page, name).click()
+      const box = await page.getByRole('listbox').boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `${name} fits ${width}px`)
+      assert.ok(box.y >= 0 && box.y + box.height <= 700, `${name} is fully visible at ${width}px`)
+      assert.ok(await fits(), `${name} doesn't widen the page at ${width}px`)
+      await page.keyboard.press('Escape')
+    }
+  }
+  await page.goto(root + '/contacts/seed-contact-16')
+  await button(page, 'Edit contact').waitFor()
+  for (const width of [320, 375, 820, 1280]) {
+    await page.setViewportSize({ width, height: 700 })
+    assert.ok(await fits(), `Contact page fits ${width}px`)
+  }
+})
+
+test('disabled controls ignore hover and show a not-allowed cursor', async t => {
+  const page = await open(t, '/')
+  const style = locator => locator.evaluate(node => {
+    const { backgroundColor, borderColor, boxShadow, color, cursor } = getComputedStyle(node)
+    return { backgroundColor, borderColor, boxShadow, color, cursor }
+  })
+  const unchangedOnHover = async locator => {
+    assert.ok(await locator.isDisabled())
+    await page.mouse.move(0, 0)
+    const before = await style(locator)
+    // Playwright waits for enabled controls by default, so force the pointer onto this one.
+    await locator.hover({ force: true })
+    assert.deepEqual(await style(locator), before)
+    assert.equal(before.cursor, 'not-allowed')
+  }
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await unchangedOnHover(button(page, 'Previous'))
+  await page.getByLabel('Select page').check()
+  await unchangedOnHover(button(page, 'Assign to 5'))
+
+  // Hold a write open to inspect the controls it locks.
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/api/contacts/bulk-tags', async route => {
+    await gate
+    await route.fulfill({ status: 500 })
+  }, { times: 1 })
+  await choose(page, 'Tag to assign', 'VIP')
+  await button(page, 'Assign to 5').click()
+  try {
+    await page.getByText('Assigning…').waitFor()
+    await unchangedOnHover(select(page, 'Tag to assign'))
+    await unchangedOnHover(page.getByLabel('Select page'))
+  } finally { release() }
+
+  await page.goto(root + '/contacts/seed-contact-13')
+  await edit(page)
+  await unchangedOnHover(button(page, 'Save changes'))
+  await button(page, 'Cancel').click()
+  const held = new Promise(resolve => { release = resolve })
+  await page.route('**/tags/*', async route => {
+    await held
+    await route.fulfill({ status: 500 })
+  }, { times: 1 })
+  await button(page, 'VIP').click()
+  try {
+    await page.getByText('Updating tags…').waitFor()
+    await unchangedOnHover(button(page, 'Lead'))
+  } finally { release() }
+})
+
+test('the pager shows the current page through navigation, reload and a new page size', async t => {
+  const page = await open(t, '/')
+  const at = async (range, number) => {
+    await page.getByText(`${range} of 18 contacts`, { exact: true }).waitFor()
+    await page.getByText(number, { exact: true }).waitFor()
+  }
+  await at('1–5', 'Page 1 of 4')
+  await button(page, 'Next').click()
+  await at('6–10', 'Page 2 of 4')
+  await page.reload()
+  await at('6–10', 'Page 2 of 4')
+  await button(page, 'Next').click()
+  await at('11–15', 'Page 3 of 4')
+  await button(page, 'Next').click()
+  await at('16–18', 'Page 4 of 4')
+  assert.ok(await button(page, 'Next').isDisabled())
+  await button(page, 'Previous').click()
+  await at('11–15', 'Page 3 of 4')
+  await page.goBack()
+  await at('16–18', 'Page 4 of 4')
+  await choose(page, 'Rows per page', '10')
+  await at('1–10', 'Page 1 of 2')
+  await page.getByRole('searchbox').fill('no such contact')
+  await page.getByText('0 contacts', { exact: true }).waitFor()
+  assert.equal(await page.getByText(/^Page \d/).count(), 0)
 })

@@ -1,21 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useBlocker } from 'react-router'
 import type { Contact } from '@crm/contracts'
+import { Button } from '../../components/Button'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { createDraft, fields, getChanges, validateDraft, type Field } from './contact-draft'
 import { ContactSaveError, useUpdateContact } from './contacts-api'
 import { ContactReview } from './ContactReview'
-
-const discardMessage = 'Discard your unsaved changes?'
 
 function useDraftProtection(dirty: boolean, pending: boolean) {
   // Router navigation (including browser Back) stays within the document.
   const blocker = useBlocker(dirty)
   useEffect(() => {
-    if (blocker.state !== 'blocked') return
     // An in-flight write might already have committed. A discard prompt would be misleading.
-    if (pending) blocker.reset()
-    else if (window.confirm(discardMessage)) blocker.proceed()
-    else blocker.reset()
+    if (blocker.state === 'blocked' && pending) blocker.reset()
   }, [blocker, pending])
 
   // Refresh and closing a tab bypass React Router. Only register while edits are pending.
@@ -28,6 +25,8 @@ function useDraftProtection(dirty: boolean, pending: boolean) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+
+  return blocker
 }
 
 interface EditProps {
@@ -52,7 +51,9 @@ export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
   const changes = getChanges(original, draft)
   const dirty = Object.keys(changes).length > 0
   const errors = { ...serverErrors, ...validateDraft(draft) }
-  useDraftProtection(dirty, save.isPending)
+  const blocker = useDraftProtection(dirty, save.isPending)
+  const [cancelling, setCancelling] = useState(false)
+  const leaving = blocker.state === 'blocked' && !save.isPending
 
   // Wait for React to render the response before directing focus to the feedback.
   useEffect(() => {
@@ -93,7 +94,7 @@ export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
           const required = name === 'firstName' || name === 'lastName'
           return (
             <div key={name}>
-              <label htmlFor={name}>{label}{required && <span aria-hidden="true"> *</span>}</label>
+              <label className="field-label" htmlFor={name}>{label}{required && <span aria-hidden="true"> *</span>}</label>
               <input
                 id={name} name={name} type={type} autoComplete={autoComplete}
                 readOnly={blocked} required={required} value={draft[name]}
@@ -134,11 +135,23 @@ export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
         <p className="status" role="status">
           {save.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'No changes'}
         </p>
-        <button type="button" className="secondary" disabled={save.isPending} onClick={() => {
-          if (!dirty || window.confirm(discardMessage)) onFinish(false)
-        }}>Cancel</button>
-        <button type="submit" disabled={!dirty || blocked}>Save changes</button>
+        <Button variant="secondary" disabled={save.isPending} onClick={() => {
+          if (dirty) setCancelling(true)
+          else onFinish(false)
+        }}>Cancel</Button>
+        <Button type="submit" disabled={!dirty || blocked}>Save changes</Button>
       </div>
+      {/* Cancel and in-app navigation both end the draft, so they share one confirmation. */}
+      <ConfirmDialog open={cancelling || leaving} title="Discard unsaved changes?"
+        message="Your edits to this contact will be lost." confirmLabel="Discard changes" cancelLabel="Keep editing"
+        onCancel={() => {
+          setCancelling(false)
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
+        onConfirm={() => {
+          if (blocker.state === 'blocked') blocker.proceed()
+          else onFinish(false)
+        }} />
     </form>
   )
 }

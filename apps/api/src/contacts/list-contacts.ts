@@ -41,13 +41,21 @@ function listConditions({ q, company, tagId }: ContactListCriteria) {
   return conditions
 }
 
+function whereClause(conditions: Prisma.Sql[]) {
+  return conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty
+}
+
+function sortColumn(sort: PageRequest['sort']) {
+  return sort === 'name' ? Prisma.sql`searchName` : Prisma.sql`createdAt`
+}
+
 // A backward scan finds the closest preceding rows. Both components of the
 // sort pair must switch directions together, including the unique tie-breaker.
 function pageQuery(criteria: ContactListCriteria, page: PageRequest) {
   const conditions = listConditions(criteria)
   const ascending = page.backwards ? page.order === 'desc' : page.order === 'asc'
   const direction = ascending ? Prisma.sql`ASC` : Prisma.sql`DESC`
-  const column = page.sort === 'name' ? Prisma.sql`searchName` : Prisma.sql`createdAt`
+  const column = sortColumn(page.sort)
   if (page.boundary) {
     const { value, id } = page.boundary
     const comparison = ascending ? Prisma.sql`>` : Prisma.sql`<`
@@ -56,12 +64,24 @@ function pageQuery(criteria: ContactListCriteria, page: PageRequest) {
 
   // Preserve SQLite's exact timestamp spelling in the cursor. ISO conversion
   // can change +00:00 to Z and break equality at a tied timestamp.
-  const where = conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty
   return Prisma.sql`
     SELECT id, CAST(${column} AS TEXT) AS value FROM Contact
-    ${where}
+    ${whereClause(conditions)}
     ORDER BY ${column} ${direction}, id ${direction}
-    LIMIT ${page.limit + 1}
+    LIMIT ${page.limit}
+  `
+}
+
+// Locate the page from its first row. Live edits can make the requested boundary's position stale.
+function positionQuery(criteria: ContactListCriteria, page: PageRequest, first?: Boundary) {
+  const comparison = page.order === 'asc' ? Prisma.sql`<` : Prisma.sql`>`
+  // An empty page lies before every match when moving backwards, and after them all otherwise.
+  const precedes = first
+    ? Prisma.sql`(${sortColumn(page.sort)}, id) ${comparison} (${first.value}, ${first.id})`
+    : page.backwards ? Prisma.sql`FALSE` : Prisma.sql`TRUE`
+  return Prisma.sql`
+    SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE ${precedes}) AS preceding FROM Contact
+    ${whereClause(listConditions(criteria))}
   `
 }
 
@@ -69,21 +89,25 @@ export async function listContacts(
   criteria: ContactListCriteria,
   page = firstPage(criteria),
 ): Promise<ContactListResponse> {
-  // Keep the boundary lookup and contact details on the same database snapshot.
+  // Keep the page, its position and the contact details on the same database snapshot.
   return database.$transaction(async (transaction) => {
-    const matches = await transaction.$queryRaw<Boundary[]>(pageQuery(criteria, page))
-    // The extra match only signals another page. Trim it before reversing the scan.
-    const more = matches.length > page.limit
-    const visible = matches.slice(0, page.limit)
+    const visible = await transaction.$queryRaw<Boundary[]>(pageQuery(criteria, page))
     if (page.backwards) visible.reverse()
 
     const first = visible[0]
     const last = visible.at(-1)
-    const hasPrevious = page.backwards ? more : Boolean(page.boundary)
-    const hasNext = page.backwards ? Boolean(page.boundary) : more
+    const [position] = await transaction.$queryRaw<Array<{ total: bigint; preceding: bigint }>>(
+      positionQuery(criteria, page, first),
+    )
+    // SQLite counts arrive as bigint, which JSON cannot represent.
+    const total = Number(position?.total ?? 0)
+    const offset = Number(position?.preceding ?? 0)
+    // The same counts decide both links, so navigation always agrees with the displayed position.
     const pagination = {
-      previousCursor: first && hasPrevious ? encodeCursor(page.context, first) : null,
-      nextCursor: last && hasNext ? encodeCursor(page.context, last) : null,
+      previousCursor: first && offset > 0 ? encodeCursor(page.context, first) : null,
+      nextCursor: last && offset + visible.length < total ? encodeCursor(page.context, last) : null,
+      total,
+      offset,
     }
     if (!visible.length) return { contacts: [], pagination }
 

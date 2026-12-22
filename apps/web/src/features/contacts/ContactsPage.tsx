@@ -1,8 +1,15 @@
 import { useId } from 'react'
+import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
+import { Select } from '../../components/Select'
 import { InvalidCursorError, useContacts } from './contacts-api'
 import { ContactResults } from './ContactResults'
 import { ContactFilters } from './ContactFilters'
+import { pagePosition } from './page-position'
 import { pageSizes, sortOptions, useContactListParams } from './useContactListParams'
+
+const sortChoices = sortOptions.map(({ label, sort, order }) => ({ label, value: `${sort}-${order}` }))
+const sizeChoices = pageSizes.map(size => ({ label: String(size), value: String(size) }))
 
 export function ContactsPage() {
   // Tie the label and validation hint to this input even if another search form mounts.
@@ -16,29 +23,43 @@ export function ContactsPage() {
   // Read rows straight from the cache so a refetch updates the page without a second copy.
   const contacts = useContacts(criteria)
   const rows = contacts.data?.contacts ?? []
-  const { previousCursor, nextCursor } = contacts.data?.pagination ?? {}
+  const { previousCursor, nextCursor, total = 0, offset = 0 } = contacts.data?.pagination ?? {}
   // Previous rows can remain visible during loading, but their boundaries are obsolete.
   const busy = contacts.isFetching || contacts.isPlaceholderData || searchPending
   const emptyPage = contacts.isSuccess && !busy && !rows.length && (criteria.after || criteria.before)
+  // Placeholder rows may use the previous page size, so only number a page for its own criteria.
+  const position = contacts.isPlaceholderData ? null : pagePosition({ offset, total }, rows.length, criteria.limit)
+  const matches = `${total} ${total === 1 ? 'contact' : 'contacts'}`
   // A request can be in progress while rows from the previous search are visible.
   const status = contacts.isFetching
     ? 'Loading contacts…'
-    : contacts.isSuccess ? `${rows.length} ${rows.length === 1 ? 'contact' : 'contacts'} shown` : ''
+    : position ? `${position.start}–${position.end} of ${matches}`
+      : contacts.isSuccess ? matches : ''
 
   return (
     <main className="page">
       <h1>Contacts</h1>
-      <section className="directory" aria-label="Contact directory">
+      {/* Dim rows that belong to the previous request until their replacements arrive. */}
+      <section className={contacts.isPlaceholderData ? 'directory outdated' : 'directory'} aria-label="Contact directory">
         <div className="toolbar">
           <form role="search" aria-label="Search contacts" onSubmit={(event) => {
             event.preventDefault()
             submit()
           }}>
-            <label htmlFor={searchId}>Search contacts</label>
-            <div className="search-controls">
+            <div className="search-heading">
+              <label className="field-label" htmlFor={searchId}>Search contacts</label>
+              <p id={`${searchId}-hint`} className={error ? 'hint invalid' : 'hint'} role={error ? 'alert' : undefined}>
+                {error || 'Enter at least 2 characters.'}
+                {error && query && ` Showing results for “${query}”.`}
+              </p>
+            </div>
+            {/* Results update after a pause in typing. Enter submits the form and skips the wait. */}
+            <div className="search-field">
+              <Icon name="search" />
               <input
                 id={searchId}
                 type="search"
+                enterKeyHint="search"
                 value={draft}
                 maxLength={100}
                 placeholder="Name, email, or phone"
@@ -46,44 +67,34 @@ export function ContactsPage() {
                 aria-describedby={`${searchId}-hint`}
                 onChange={(event) => setDraft(event.target.value)}
               />
-              <button type="submit">Search</button>
-              {(draft || query) && <button type="button" className="secondary" onClick={clear}>Clear</button>}
+              {(draft || query) && (
+                <Button variant="quiet" className="icon-button" aria-label="Clear search" onClick={() => {
+                  clear()
+                  // This button disappears, so return focus to the field it cleared.
+                  document.getElementById(searchId)?.focus()
+                }}><Icon name="close" /></Button>
+              )}
             </div>
-            <p id={`${searchId}-hint`} className={error ? 'hint invalid' : 'hint'} role={error ? 'alert' : undefined}>
-              {error || 'Enter at least 2 characters.'}
-              {error && query && ` Showing results for “${query}”.`}
-            </p>
           </form>
-          <ContactFilters
-            criteria={criteria}
-            setFilter={(name, selection) => changeView({ [name]: selection })}
-            clearAll={clearAll}
-          />
-          <label className="sort-control">
-            Sort by
-            <select
-              value={`${criteria.sort}-${criteria.order}`}
-              onChange={(event) => {
-                const selected = sortOptions.find((item) => `${item.sort}-${item.order}` === event.target.value)
-                if (selected) changeView({ sort: selected.sort, order: selected.order })
-              }}
-            >
-              {sortOptions.map(({ label, sort, order }) => (
-                <option key={label} value={`${sort}-${order}`}>{label}</option>
-              ))}
-            </select>
-          </label>
+          <ContactFilters criteria={criteria} setFilter={(name, selection) => changeView({ [name]: selection })} />
+          <Select label="Sort by" className="sort-control" options={sortChoices}
+            value={`${criteria.sort}-${criteria.order}`}
+            onChange={(value) => {
+              const selected = sortOptions.find((item) => `${item.sort}-${item.order}` === value)
+              if (selected) changeView({ sort: selected.sort, order: selected.order })
+            }} />
+          {(criteria.company || criteria.tagId) && <Button variant="secondary" onClick={clearAll}>Clear all</Button>}
         </div>
         {/* A changed directory can leave a valid bookmark past the final row. */}
         {contacts.error instanceof InvalidCursorError || emptyPage ? (
           <div className="list-message">
             <p role="alert">{contacts.error?.message ?? 'This page no longer has any contacts.'}</p>
-            <button type="button" className="secondary" onClick={() => goToPage({})}>First page</button>
+            <Button variant="secondary" onClick={() => goToPage({})}>First page</Button>
           </div>
         ) : contacts.isError && (
           <div className="list-message">
             <p role="alert">Could not load contacts.</p>
-            <button type="button" className="secondary" onClick={() => void contacts.refetch()}>Try again</button>
+            <Button variant="secondary" onClick={() => void contacts.refetch()}>Try again</Button>
           </div>
         )}
         {/* Wait for the request to finish before announcing an empty result. */}
@@ -94,26 +105,30 @@ export function ContactsPage() {
               : query ? 'No contacts match this search.' : 'No contacts yet.'}
           </p>
         )}
+        {/* Hold the space of the first page. The status line announces loading in words. */}
+        {contacts.isPending && (
+          <div className="skeleton" aria-hidden="true">
+            {Array.from({ length: criteria.limit }, (_, row) => <span key={row} />)}
+          </div>
+        )}
         {/* Selection belongs to this page only. A new search or cursor starts empty. */}
         {rows.length > 0 && <ContactResults key={JSON.stringify(criteria)} contacts={rows} busy={busy} />}
         <nav className="pagination" aria-label="Contact pages">
-          <label>
-            Rows per page
-            <select value={criteria.limit} onChange={(event) => changeView({ limit: Number(event.target.value) })}>
-              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
+          <Select label="Rows per page" className="page-size" options={sizeChoices} value={String(criteria.limit)}
+            onChange={(value) => changeView({ limit: Number(value) })} />
           <p className="status" role="status">{status}</p>
           {/* Send the opaque token back exactly as the API supplied it. */}
           <div className="page-buttons">
-            <button type="button" className="secondary" disabled={busy || !previousCursor}
+            <Button variant="secondary" disabled={busy || !previousCursor}
               onClick={() => previousCursor && goToPage({ before: previousCursor })}>
               Previous
-            </button>
-            <button type="button" className="secondary" disabled={busy || !nextCursor}
+            </Button>
+            {/* Keep the space while loading so the buttons stay under the pointer. */}
+            <span className="page-number">{position && `Page ${position.page} of ${position.pages}`}</span>
+            <Button variant="secondary" disabled={busy || !nextCursor}
               onClick={() => nextCursor && goToPage({ after: nextCursor })}>
               Next
-            </button>
+            </Button>
           </div>
         </nav>
       </section>

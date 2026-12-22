@@ -1,5 +1,6 @@
 import { normalizeSearchText, phoneDigits } from '../src/contacts/normalize.js'
 import { database } from '../src/lib/database.js'
+import { demoContacts } from './demo-contacts.js'
 
 // Fixed IDs let the contact fixtures reference the same tags on every run.
 const tags = [
@@ -30,6 +31,9 @@ const contacts = [
   { firstName: 'Priya', lastName: 'Raman', company: 'Northline Health', tags: ['customer'] },
   { firstName: 'Sam', lastName: 'Taylor', company: 'Evergreen Supply', tags: ['lead', 'vip'] },
 ]
+
+// Tests set SEED_SET=core to keep their fixtures small and stable.
+const demo = process.env.SEED_SET === 'core' ? [] : demoContacts
 
 async function seed() {
   // Create tags before their assignments and roll back the entire seed if a write fails.
@@ -69,9 +73,28 @@ async function seed() {
         },
       })
     }
+
+    for (const [index, { tags: tagIds, activities, ...contact }] of demo.entries()) {
+      const id = `seed-contact-${contacts.length + index + 1}`
+      await transaction.contact.upsert({
+        where: { id },
+        update: {},
+        create: {
+          ...contact,
+          id,
+          searchName: normalizeSearchText(`${contact.firstName} ${contact.lastName}`),
+          phoneDigits: contact.phone && phoneDigits(contact.phone),
+          updatedAt: activities.at(-1)?.createdAt ?? contact.createdAt,
+          // Every recorded change also advances the version, as it does through the API.
+          version: activities.length + 1,
+          tags: { create: tagIds.map((tagId) => ({ tagId })) },
+          activities: { create: activities },
+        },
+      })
+    }
   })
 
-  console.log(`Seeded ${contacts.length} contacts and ${tags.length} tags.`)
+  console.log(`Seeded ${contacts.length + demo.length} contacts and ${tags.length} tags.`)
 }
 
 try {

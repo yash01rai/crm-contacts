@@ -48,6 +48,9 @@ export interface ContactListResponse {
   pagination: {
     nextCursor: string | null
     previousCursor: string | null
+    // Counts of all matching contacts, and of those before this page, when the page was read.
+    total: number
+    offset: number
   }
 }
 

@@ -10,6 +10,7 @@ import { after } from 'node:test'
 export async function startTestApi() {
   const directory = await mkdtemp(join(tmpdir(), 'crm-test-'))
   process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`
+  process.env.SEED_SET = 'core'
   execFileSync(process.execPath, [process.env.npm_execpath!, 'run', 'db:init'])
   const { database } = await import('../src/lib/database.js')
   const { app } = await import('../src/app.js')

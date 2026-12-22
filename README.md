@@ -1,6 +1,6 @@
 # CRM Contact Workspace
 
-Browse, edit and tag 18 seeded contacts. The React and TypeScript app uses Vite, React Router, TanStack Query and plain CSS. Express validates edits with Zod and persists changes through Prisma and SQLite.
+Browse, edit and tag 120 seeded contacts. The React and TypeScript app uses Vite, React Router, TanStack Query and plain CSS. Express validates edits with Zod and persists changes through Prisma and SQLite.
 
 ## Local setup
 
@@ -19,7 +19,7 @@ Open [the contacts page](http://127.0.0.1:5173/). Vite proxies `/api` to Express
 | `npm ci` | Install the versions in the lockfile after cloning or pulling dependency changes. |
 | `npm run db:setup` | Generate Prisma Client, apply existing migrations, and add missing seed records. Safe to rerun against the demo database. |
 | `npm run dev` | Start Vite and Express with file watching. |
-| `npm test` | Run the API integration suite with temporary databases and the frontend draft tests. |
+| `npm test` | Run the API integration suite with temporary databases and 18 fixed contacts and the frontend draft tests. |
 | `npm test -w @crm/web` | Check draft creation, normalization, change detection and field validation. |
 | `npm run test:browser` | Run `npx playwright install chromium` once first. Builds both apps and exercises the UI in Chromium against a disposable seeded database. |
 | `npm run lint` | Run ESLint with TypeScript, React Hooks and accessibility rules. Warnings fail the command. |
@@ -31,17 +31,17 @@ The default database is `apps/api/prisma/contacts.db`. Its data survives server 
 
 ## Smoke check
 
-Search for `Casey Morgan` to see two contacts with the same name. Try `4155550101` to check normalized phone search and `does not exist` to see the empty state.
+Search for `Casey Morgan` to see two contacts with the same name. Try `4155550101` to check normalized phone search and `does not exist` to see the empty state. `Maximiliana` shows very long values, `No-Details` a contact with only a name, and `Busy Timeline` a full activity history.
 
 ```sh
 curl --get --data-urlencode 'q=Casey Morgan' http://127.0.0.1:3001/api/contacts
 ```
 
-The UI starts with five rows sorted by name. Sort by name or creation date in either direction and choose 5, 10, or 25 rows. Previous and Next update the URL. A change in search, filters, sort, or page size returns to the first page. Select a company and tag to narrow the list immediately. Clear removes the search and Clear all resets the filters and search. The search updates the URL after a 300 ms pause or immediately on submit. Reload or use Back and Forward to revisit searches.
+The UI starts with five rows sorted by name. Sort by name or creation date in either direction and choose 5, 10, or 25 rows. Previous and Next update the URL, and the pager shows the current page and range, such as Page 2 of 24 and 6–10 of 120 contacts. A change in search, filters, sort, or page size returns to the first page. Select a company and tag to narrow the list immediately. The clear button in the search box removes the search and Clear all resets the filters and search. The search updates the URL after a 300 ms pause or immediately when you press Enter. Reload or use Back and Forward to revisit searches.
 
 ## List API
 
-Try `GET /api/contacts?sort=createdAt&order=desc&limit=5`. The API accepts `name` or `createdAt`, `asc` or `desc`, and a limit of 1–25. Defaults are name, ascending, and 25. Each response includes `contacts` and `pagination`. Send the returned `nextCursor` as `after` or `previousCursor` as `before`. A null cursor marks the end in that direction. Keep the same search, filters, sort and limit for that traversal. Start a new traversal by omitting both cursors whenever these change.
+Try `GET /api/contacts?sort=createdAt&order=desc&limit=5`. The API accepts `name` or `createdAt`, `asc` or `desc`, and a limit of 1–25. Defaults are name, ascending, and 25. Each response includes `contacts` and `pagination`. Send the returned `nextCursor` as `after` or `previousCursor` as `before`. A null cursor marks the end in that direction. `total` counts every match and `offset` counts the matches before this page. Keep the same search, filters, sort and limit for that traversal. Start a new traversal by omitting both cursors whenever these change.
 
 ## Contact details
 
@@ -78,6 +78,6 @@ For millions of contacts per account, scope authorization, unique email and curs
 
 ## AI assistance
 
-ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page and the tag details in conflict review.
+ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page and the tag details in conflict review. It also refined the interface at my direction, including the custom dropdown and confirmation dialog.
 
 **Suggestions I rejected:** Claude Code suggested that tag changes stop incrementing the contact version, to avoid conflicts caused only by tags. I kept the increment because an editor should know the record changed since they opened it. The conflict review now lists the tag changes instead. I also dropped an early AI proposal to use React Hook Form and Tailwind. Five controlled fields and plain CSS keep the draft comparison explicit with fewer dependencies.

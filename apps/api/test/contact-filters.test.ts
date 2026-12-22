@@ -10,6 +10,7 @@ test('filter before limiting rows and retain every tag on matching contacts', as
   const directory = await mkdtemp(join(tmpdir(), 'crm-filters-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`
+  process.env.SEED_SET = 'core'
   execFileSync(process.execPath, [process.env.npm_execpath!, 'run', 'db:init'], {
     stdio: 'inherit',
   })

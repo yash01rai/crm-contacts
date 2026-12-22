@@ -1,8 +1,10 @@
 import type { ContactListItem } from '@crm/contracts'
 import { Link } from 'react-router'
 import { useState } from 'react'
+import { Button } from '../../components/Button'
+import { Select } from '../../components/Select'
 import { useBulkTag, useContactOptions } from './contacts-api'
-import { ContactTags, dateFormat } from './ContactFields'
+import { ContactTags, dateFormat, Email } from './ContactFields'
 
 // Both layouts show the full name, so screen readers can skip the decorative initials.
 function ContactName({ contact }: { contact: ContactListItem }) {
@@ -42,7 +44,7 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
 
   return (
     <>
-      <div className="bulk-bar">
+      <div className={selected.length ? 'bulk-bar selecting' : 'bulk-bar'}>
         <label>
           <input type="checkbox" disabled={locked} checked={selected.length === ids.length}
             ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < ids.length }}
@@ -51,14 +53,13 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
         </label>
         {selected.length > 0 && (
           <>
-            <select aria-label="Tag to assign" disabled={locked || !options.data} value={tagId}
-              onChange={event => { setTagId(event.target.value); bulk.reset() }}>
-              <option value="">Choose tag</option>
-              {options.data?.tags.map(tag => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
-            </select>
-            <button disabled={locked || !tagId} onClick={() => bulk.mutate(
+            <Select label="Tag to assign" hideLabel placeholder="Choose tag" value={tagId}
+              disabled={locked || !options.data}
+              options={(options.data?.tags ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={value => { setTagId(value); bulk.reset() }} />
+            <Button disabled={locked || !tagId} onClick={() => bulk.mutate(
               { contactIds: selected, tagId }, { onSuccess: () => setSelection([]) },
-            )}>{bulk.isPending ? 'Assigning…' : `Assign to ${selected.length}`}</button>
+            )}>{bulk.isPending ? 'Assigning…' : `Assign to ${selected.length}`}</Button>
           </>
         )}
         {bulk.isSuccess && <span role="status">Added to {bulk.data.added}. Already assigned to {bulk.data.alreadyAssigned}.</span>}
@@ -85,11 +86,11 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
               <tr key={contact.id}>
                 <td>{checkbox(contact)}</td>
                 <th scope="row"><ContactName contact={contact} /></th>
-                <td>{contact.email ?? '—'}</td>
-                <td>{contact.phone ?? '—'}</td>
+                <td><Email value={contact.email} /></td>
+                <td className="nowrap">{contact.phone ?? '—'}</td>
                 <td>{contact.company ?? '—'}</td>
                 <td><ContactTags tags={contact.tags} /></td>
-                <td><time dateTime={contact.createdAt}>{dateFormat.format(new Date(contact.createdAt))}</time></td>
+                <td className="nowrap"><time dateTime={contact.createdAt}>{dateFormat.format(new Date(contact.createdAt))}</time></td>
               </tr>
             ))}
           </tbody>
@@ -99,14 +100,18 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
       <ul className="contact-cards" aria-label="Contacts">
         {contacts.map((contact) => (
           <li key={contact.id}>
-            <div className="card-name">{checkbox(contact)}<ContactName contact={contact} /></div>
-            <dl>
-              <dt>Email</dt><dd>{contact.email ?? '—'}</dd>
-              <dt>Phone</dt><dd>{contact.phone ?? '—'}</dd>
-              <dt>Company</dt><dd>{contact.company ?? '—'}</dd>
-              <dt>Tags</dt><dd><ContactTags tags={contact.tags} /></dd>
-              <dt>Created</dt><dd><time dateTime={contact.createdAt}>{dateFormat.format(new Date(contact.createdAt))}</time></dd>
-            </dl>
+            {checkbox(contact)}
+            <div className="card-body">
+              <ContactName contact={contact} />
+              {/* Omit missing values here. A phone screen has no columns to keep aligned. */}
+              <dl>
+                {contact.company && <div><dt>Company</dt><dd>{contact.company}</dd></div>}
+                {contact.email && <div><dt>Email</dt><dd><Email value={contact.email} /></dd></div>}
+                {contact.phone && <div><dt>Phone</dt><dd>{contact.phone}</dd></div>}
+                <div><dt>Created</dt><dd><time dateTime={contact.createdAt}>{dateFormat.format(new Date(contact.createdAt))}</time></dd></div>
+              </dl>
+              {contact.tags.length > 0 && <ContactTags tags={contact.tags} />}
+            </div>
           </li>
         ))}
       </ul>

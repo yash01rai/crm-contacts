@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Contact } from '@crm/contracts'
+import { Button } from '../../components/Button'
 import { compareDraft, compareTags, fields, type ContactDraft, type Field } from './contact-draft'
 
 interface ReviewProps {
@@ -47,8 +48,8 @@ export function ContactReview({ original, draft, latest, onApply }: ReviewProps)
           ? 'Independent changes will be combined. Review the result before saving.'
           : 'None of the fields you can edit here changed. Apply your draft to the newer version, then save.'}
       </p>
-      <button type="button" disabled={review.conflicts.some(name => !choices[name])}
-        onClick={apply}>Apply to draft</button>
+      <Button disabled={review.conflicts.some(name => !choices[name])}
+        onClick={apply}>Apply to draft</Button>
     </section>
   )
 }

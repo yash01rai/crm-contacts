@@ -1,4 +1,6 @@
 import type { Contact } from '@crm/contracts'
+import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
 import { useContactOptions, useContactTag } from './contacts-api'
 
 export function TagEditor({ contact }: { contact: Contact }) {
@@ -13,9 +15,9 @@ export function TagEditor({ contact }: { contact: Contact }) {
         {tags.map(tag => {
           const active = contact.tags.some(item => item.id === tag.id)
           return (
-            <button key={tag.id} aria-pressed={active} disabled={change.isPending}
+            <button key={tag.id} type="button" className="tag-toggle" data-tag={tag.id} aria-pressed={active} disabled={change.isPending}
               onClick={() => change.mutate({ tagId: tag.id, assigned: !active })}>
-              <span aria-hidden="true">{active ? '✓' : '+'}</span> {tag.name}
+              {tag.name} <Icon name={active ? 'check' : 'plus'} />
             </button>
           )
         })}
@@ -24,7 +26,7 @@ export function TagEditor({ contact }: { contact: Contact }) {
         {change.isPending ? 'Updating tags…' : options.isPending ? 'Loading tags…'
           : change.isSuccess ? 'Tags updated.' : 'Select a tag to add or remove it immediately.'}
       </p>
-      {options.isError && <button className="secondary" onClick={() => void options.refetch()}>Retry loading tags</button>}
+      {options.isError && <Button variant="secondary" onClick={() => void options.refetch()}>Retry loading tags</Button>}
       {change.isError && <p className="hint invalid" role="alert">Could not confirm the tag change. Select it again to retry.</p>}
     </section>
   )

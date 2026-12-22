@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Contact } from '@crm/contracts'
+import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
 import { ContactEditForm } from './ContactEditForm'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ContactNotFoundError, useContact } from './contacts-api'
-import { ContactTags, dateFormat } from './ContactFields'
+import { ContactTags, dateFormat, Email } from './ContactFields'
 import { ContactActivity } from './ContactActivity'
 import { TagEditor } from './TagEditor'
 
@@ -45,9 +47,10 @@ function ContactDetails({ id }: { id: string }) {
 
   return (
     <main className="page contact-details">
-      <button ref={backButton} className="back-link" onClick={backToContacts}>
-        <span aria-hidden="true">←</span> Back to contacts
-      </button>
+      <Button ref={backButton} variant="quiet" className="back-link" onClick={backToContacts}>
+        <Icon name="back" /> Back to contacts
+      </Button>
+      <div className="contact-layout">
       <article className="directory">
         <header className="profile-heading">
           {person && (
@@ -55,10 +58,10 @@ function ContactDetails({ id }: { id: string }) {
           )}
           <h1>{title}</h1>
           {person && !original && (
-            <button ref={editButton} onClick={() => {
+            <Button ref={editButton} onClick={() => {
               setSaved(false)
               setOriginal(person)
-            }}>Edit contact</button>
+            }}>Edit contact</Button>
           )}
         </header>
         {contact.isPending && <p className="list-message" role="status">Loading contact…</p>}
@@ -74,7 +77,7 @@ function ContactDetails({ id }: { id: string }) {
             ) : (
               <>
                 <p role="alert">Could not load this contact.</p>
-                <button className="secondary" onClick={() => void contact.refetch()}>Try again</button>
+                <Button variant="secondary" onClick={() => void contact.refetch()}>Try again</Button>
               </>
             )}
           </div>
@@ -91,13 +94,13 @@ function ContactDetails({ id }: { id: string }) {
           <dl className="profile-fields">
             {!original && (
               <>
-                <div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
+                <div><dt>Email</dt><dd><Email value={person.email} /></dd></div>
                 <div><dt>Phone</dt><dd>{person.phone ?? '—'}</dd></div>
-                <div><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
+                <div className="wide"><dt>Company</dt><dd>{person.company ?? '—'}</dd></div>
               </>
             )}
             {/* Tags are outside the draft, so show the latest known set instead of the edit baseline. */}
-            {original && <div><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? original).tags} /></dd></div>}
+            {original && <div className="wide"><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? original).tags} /></dd></div>}
             <div><dt>Created</dt><dd><time dateTime={person.createdAt}>{dateFormat.format(new Date(person.createdAt))}</time></dd></div>
             <div><dt>Last updated</dt><dd><time dateTime={person.updatedAt}>{dateFormat.format(new Date(person.updatedAt))}</time></dd></div>
           </dl>
@@ -105,6 +108,7 @@ function ContactDetails({ id }: { id: string }) {
         {person && !original && <TagEditor contact={person} />}
       </article>
       {person && <ContactActivity id={id} />}
+      </div>
     </main>
   )
 }
