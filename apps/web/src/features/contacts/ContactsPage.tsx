@@ -112,7 +112,10 @@ export function ContactsPage() {
           </div>
         )}
         {/* Selection belongs to this page only. A new search or cursor starts empty. */}
-        {rows.length > 0 && <ContactResults key={JSON.stringify(criteria)} contacts={rows} busy={busy} />}
+        {rows.length > 0 && (
+          <ContactResults key={JSON.stringify(criteria)} contacts={rows} busy={busy}
+            sort={criteria.sort} order={criteria.order} />
+        )}
         <nav className="pagination" aria-label="Contact pages">
           <Select label="Rows per page" className="page-size" options={sizeChoices} value={String(criteria.limit)}
             onChange={(value) => changeView({ limit: Number(value) })} />

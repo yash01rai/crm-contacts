@@ -391,3 +391,16 @@ test('the pager shows the current page through navigation, reload and a new page
   await page.getByText('0 contacts', { exact: true }).waitFor()
   assert.equal(await page.getByText(/^Page \d/).count(), 0)
 })
+
+test('the sorted column tells screen readers its direction', async t => {
+  const page = await open(t, '/')
+  const header = (name, sort) => page.locator(`th[aria-sort="${sort}"]`).getByText(name, { exact: true }).waitFor()
+  await header('Name', 'ascending')
+  await choose(page, 'Sort by', 'Name Z–A')
+  await header('Name', 'descending')
+  await choose(page, 'Sort by', 'Newest first')
+  await header('Created', 'descending')
+  assert.equal(await page.locator('th[aria-sort]').count(), 1)
+  await choose(page, 'Sort by', 'Oldest first')
+  await header('Created', 'ascending')
+})

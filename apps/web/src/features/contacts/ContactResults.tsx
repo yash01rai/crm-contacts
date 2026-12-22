@@ -1,4 +1,4 @@
-import type { ContactListItem } from '@crm/contracts'
+import type { ContactListItem, ContactPageParams } from '@crm/contracts'
 import { Link } from 'react-router'
 import { useState } from 'react'
 import { Button } from '../../components/Button'
@@ -17,7 +17,9 @@ function ContactName({ contact }: { contact: ContactListItem }) {
   )
 }
 
-export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]; busy: boolean }) {
+type ContactResultsProps = Pick<ContactPageParams, 'sort' | 'order'> & { contacts: ContactListItem[]; busy: boolean }
+
+export function ContactResults({ contacts, busy, sort, order }: ContactResultsProps) {
   const [selection, setSelection] = useState<string[]>([])
   const [tagId, setTagId] = useState('')
   const options = useContactOptions()
@@ -26,6 +28,10 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
   const ids = contacts.map(contact => contact.id)
   const selected = ids.filter(id => selection.includes(id))
   const locked = busy || bulk.isPending
+
+  // Screen readers announce the order with the header of the one sorted column.
+  const sorted = (column: typeof sort) =>
+    column !== sort ? undefined : order === 'asc' ? 'ascending' : 'descending'
 
   function select(next: string[]) {
     bulk.reset()
@@ -72,12 +78,12 @@ export function ContactResults({ contacts, busy }: { contacts: ContactListItem[]
           <thead>
             <tr>
               <th scope="col"><span className="visually-hidden">Select</span></th>
-              <th scope="col">Name</th>
+              <th scope="col" aria-sort={sorted('name')}>Name</th>
               <th scope="col">Email</th>
               <th scope="col">Phone</th>
               <th scope="col">Company</th>
               <th scope="col">Tags</th>
-              <th scope="col">Created</th>
+              <th scope="col" aria-sort={sorted('createdAt')}>Created</th>
             </tr>
           </thead>
           <tbody>
