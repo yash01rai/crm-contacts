@@ -115,7 +115,3 @@ The editor then combines independent changes, asks about overlapping changes and
 ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page, the tag details in conflict review, on-demand loading of the contact page, and browser tests for search and links. It also refined the interface at my direction, including the custom dropdown and confirmation dialog.
 
 **Suggestions I rejected:** Claude Code suggested that tag changes stop incrementing the contact version, to avoid conflicts caused only by tags. I kept the increment because an editor should know the record changed since they opened it. The conflict review now lists the tag changes instead. I also dropped an early AI proposal to use React Hook Form and Tailwind. Five controlled fields and plain CSS keep the draft comparison explicit with fewer dependencies.
-
-## Commit history
-
-I split the first version into 20 smaller commits after it was finished, to make it easier to review. Their author dates are approximate and their messages say they were reconstructed. Later commits are the follow-up changes.
