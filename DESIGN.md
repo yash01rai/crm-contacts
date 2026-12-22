@@ -2,8 +2,8 @@
 
 ## Stack and structure
 
-- **Web.** React, TypeScript, Vite, plain CSS, React Router, and TanStack Query. The URL owns list state, TanStack Query owns server state, and the form owns the draft. Local React state covers selection and dialog visibility.
-- **API.** Express with TypeScript, Zod, and Prisma over a local SQLite file. The relational model fits contacts, tags, and activity. SQLite eliminates the database service from reviewer setup and supports transactions. Its single-writer model limits concurrent write throughput. PostgreSQL would be the next step if deployment or load justified it.
+- **Web.** React, TypeScript, Vite, plain CSS, React Router, and TanStack Query. The URL owns list state, TanStack Query owns server state, and the form owns the draft. Local React state covers unfinished search text, row selection and dialog visibility.
+- **API.** Express with TypeScript, Zod, and Prisma over a local SQLite file. The relational model fits contacts, tags, and activity. SQLite eliminates the database service from reviewer setup and supports transactions. Its single-writer model limits concurrent write throughput. PostgreSQL would be the next step if load justified it.
 - **Verification.** Node’s built-in tests for draft logic, API integration tests with a temporary SQLite database, and Playwright for critical journeys. GitHub Actions runs linting, type checks, tests, and builds.
 
 ```text
@@ -22,18 +22,20 @@ packages/
   contracts/                 Shared request and response types
 ```
 
-Use npm workspaces and run both apps locally with a single development command. The Vite dev server proxies `/api` to Express.
+The repository uses npm workspaces, and one command runs both apps locally. The Vite dev server proxies `/api` to Express.
 
 ## Data model
 
 | Entity | Fields and constraints |
 | --- | --- |
 | Contact | ID, first name, last name, optional email, phone and company, created and updated timestamps, integer version starting at 1 |
-| Tag | ID and unique name. Seed a fixed catalog for the demo. |
+| Tag | ID and unique name. The demo seeds a fixed catalog. |
 | ContactTag | Contact ID and tag ID foreign keys, with a composite primary key and reverse index on tag ID and contact ID |
 | ContactActivity | ID, contact ID foreign key, type, timestamp, and optional tag name at the time of the event |
 
-Normalize emails with trim and lowercase, store blanks as NULL, and enforce uniqueness in SQLite. Store a normalized phone search value so formatted and unformatted phone input can match. Define case-insensitive alphabetical order using a normalized sort key with the contact ID as the final tie-breaker. Index that key with ID, creation date with ID, and activity by contact ID, timestamp, and ID. Use company and tag as the two independent list filters. Seed several pages of data, including contacts with tied sort values, missing optional values, and varied tags and companies.
+Emails are trimmed and lowercased, and SQLite keeps them unique. Blank optional fields are stored as NULL. A separate column holds only the phone's digits, so formatted and unformatted input both match. Names sort by a lowercase key, with the contact ID as the final tie-breaker.
+
+Indexes cover the name key with ID, the creation date with ID, and activity by contact ID, timestamp and ID. Company and tag are the two list filters. The seed data spans several pages and includes tied sort values, missing optional values, and varied tags and companies.
 
 ## API contracts
 
@@ -48,24 +50,28 @@ Normalize emails with trim and lowercase, store blanks as NULL, and enforce uniq
 | `POST /api/contacts/bulk-tags` | Accepts a tag ID and 1–25 unique contact IDs. Validates the targets and applies the assignment atomically. Returns added and already-assigned counts. |
 | `GET /api/contacts/:id/activity` | Returns up to 20 recent events newest first, with ID as the tie-breaker. |
 
-Use an error envelope with `code`, `message`, and optional `fieldErrors`. Invalid input or cursor gets 400, an unknown resource gets 404, and duplicate email gets 409 with a distinct `EMAIL_IN_USE` code. A stale edit gets 409 with `STALE_CONTACT_VERSION` and the latest contact snapshot.
+Errors share an envelope with `code`, `message`, and optional `fieldErrors`. Invalid input or an invalid cursor returns 400 and an unknown resource returns 404. A duplicate email returns 409 with `EMAIL_IN_USE`. A stale edit returns 409 with `STALE_CONTACT_VERSION` and the latest contact.
 
 ## Search and navigation
 
-Put the committed query, filters, sort, and cursor in the list URL. Debounce the search draft by about 300 ms and query from two trimmed characters onward. Clear the committed search when the field is cleared and show a hint for a single character. Reset pagination when query, filters, or sort change. Use the complete list parameters as the query key and forward the query's abort signal to the HTTP request. Keep prior rows visible while the next result loads and disable bulk actions on transitional data. Scope selection to the current results view. Reads fail straight away when the browser is offline, so the page shows its error and retry, and they refetch when the connection returns.
+The list URL holds the committed query, filters, sort, page size and cursor. The search waits for a 300 ms pause in typing and needs at least two characters. A single character shows a hint, and emptying the field clears the search. Changing the query, filters, sort or page size returns to the first page.
+
+The complete list parameters form the query key, and the query's abort signal reaches the HTTP request. A superseded search is canceled, and a late response could only fill its own cache entry. Earlier rows stay visible while the next result loads, with bulk actions disabled until it arrives. Selection covers the current page only. Reads fail straight away when the browser is offline, so the page shows its error and retry, and they refetch when the connection returns.
 
 The select component follows the ARIA select-only combobox pattern, so it looks the same on every platform and keeps keyboard, typeahead and screen reader support. The trade-off is owning behavior that a native select provides for free, which the browser tests cover.
 
-Use two-way keyset pagination. Encode the boundary sort value, contact ID, and list criteria in an opaque cursor. Validate its shape and criteria on the server. For Previous, query in the reverse direction, then restore display order before returning the rows. Use the first and last displayed records to form the navigation cursors. This makes bookmarked pages and refreshed Previous/Next links work without storing a cursor history. Results can shift if rows are edited between requests. A snapshot across pages is outside the demo scope.
+Pagination uses keyset cursors in both directions. An opaque cursor encodes the boundary sort value, contact ID, and list criteria, and the server validates its shape and criteria. For Previous, the API queries in reverse and then restores the display order. The first and last displayed rows form the next cursors, so bookmarked pages and Previous/Next survive a refresh without a stored cursor history. Results can shift if rows are edited between requests. A snapshot across pages is outside the demo scope.
 
-A cursor has no page number, so the API counts the matches and those before the first returned row in the same transaction as the page. The browser derives the range and page number from these counts, and the same counts decide whether Previous and Next exist. The URL holds only the cursor because a stored page number would become wrong once contacts change. Direct jumps to a page number would need offset queries and are left out. Search, filters and sorting cover finding a contact. Counting reads every match, which is fast at this scale. For millions of contacts, cap or cache the total and fetch one extra row to detect the next page.
+A cursor has no page number, so the API counts the matches and those before the first returned row in the same transaction as the page. The browser derives the range and page number from these counts, and the same counts decide whether Previous and Next exist. The URL holds only the cursor because a stored page number would become wrong once contacts change. Direct jumps to a page number would need offset queries and are left out. Search, filters and sorting cover finding a contact. Counting reads every match, which is fast at this scale. For millions of contacts, I would cap or cache the total and fetch one extra row to detect the next page.
 
 The contact page and its editor load when a contact is first opened, which keeps them out of the directory's initial download. If that request fails, the page offers a reload.
 
 ## Editing, tags, and activity
 
-Use a transactional conditional update on contact ID and submitted version. Increment the version, set the timestamp, and insert `CONTACT_UPDATED` in the same transaction when editable fields change. A stale write never creates an activity record. The database unique constraint remains authoritative when two requests attempt the same email.
+An edit is a conditional update on contact ID and submitted version, inside a transaction. When a field changes, the same transaction increments the version, sets the timestamp, and records `CONTACT_UPDATED`. A stale write never creates an activity record. The database's unique constraint has the final say when two requests claim the same email.
 
-On a stale response, compare normalized editable fields across the original snapshot, local draft, and latest server snapshot. Keep server-only changes and carry forward local-only changes. If both sides changed a field differently, show both values and ask the user to choose. Retry only after confirmation, using the latest version and a patch relative to the latest snapshot. Handle a second conflict with the same flow. A tag change alone also makes an edit stale. The review lists tags added and removed, and the draft needs no field choices. Protect dirty drafts on in-app navigation and reload, and prevent duplicate submissions while a save is pending.
+On a stale response, the editor compares three versions of each field: the original, the local draft, and the latest from the server. Changes made on one side only are combined. If both sides changed a field differently, the editor shows both values and asks the user to choose. Saving again takes a separate click and sends only the differences from the latest version. A second conflict follows the same flow.
 
-Tag operations express desired membership and are safe to repeat. Add or remove the join row, bump the contact version and timestamp, and record the corresponding activity together when membership actually changes. A repeated operation with an already satisfied outcome produces no duplicate event. Bulk assignment follows the same rules inside one transaction and fails as a whole for invalid targets.
+A tag change alone also makes an edit stale, because an editor should know the record changed since they opened it. The review lists the tags added and removed, and a tag-only conflict needs no field choices. Unsaved drafts are protected during in-app navigation, on reload, and when the tab closes. Save is disabled while a request is pending, which prevents duplicate submissions.
+
+Tag requests state the desired result, so they are safe to repeat. When membership changes, one transaction updates the join row, the contact's version and timestamp, and the activity history. Repeating a finished request adds no event. Bulk assignment follows the same rules in a single transaction and fails as a whole if any target is invalid.
