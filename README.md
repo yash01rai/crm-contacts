@@ -1,6 +1,6 @@
 # CRM Contact Workspace
 
-Browse and search 18 seeded contacts.
+Browse, edit and tag 18 seeded contacts. The React and TypeScript app uses Vite, React Router, TanStack Query and plain CSS. Express validates edits with Zod and persists changes through Prisma and SQLite.
 
 ## Local setup
 
@@ -19,6 +19,10 @@ Open [the contacts page](http://127.0.0.1:5173/). Vite proxies `/api` to Express
 | `npm ci` | Install the versions in the lockfile after cloning or pulling dependency changes. |
 | `npm run db:setup` | Generate Prisma Client, apply existing migrations, and add missing seed records. Safe to rerun against the demo database. |
 | `npm run dev` | Start Vite and Express with file watching. |
+| `npm test` | Run the API integration suite with temporary databases and the frontend draft tests. |
+| `npm test -w @crm/web` | Check draft creation, normalization, change detection and field validation. |
+| `npm run test:browser` | Run `npx playwright install chromium` once first. Builds both apps and exercises the UI in Chromium against a disposable seeded database. |
+| `npm run lint` | Run ESLint with TypeScript, React Hooks and accessibility rules. Warnings fail the command. |
 | `npm run typecheck` | Check TypeScript in both apps without building. |
 | `npm run build` | Verify both builds and emit output in each app's `dist/` directory. |
 | `npm run db:migrate:dev -w @crm/api -- --name describe_change` | Create and apply a migration after a schema change. Review the SQL, then run `npm run db:setup` to regenerate the client. |
@@ -32,3 +36,46 @@ Search for `Casey Morgan` to see two contacts with the same name. Try `415555010
 ```sh
 curl --get --data-urlencode 'q=Casey Morgan' http://127.0.0.1:3001/api/contacts
 ```
+
+The UI starts with five rows sorted by name. Sort by name or creation date in either direction and choose 5, 10, or 25 rows. Previous and Next update the URL. A change in search, filters, sort, or page size returns to the first page. Select a company and tag to narrow the list immediately. Clear removes the search and Clear all resets the filters and search. The search updates the URL after a 300 ms pause or immediately on submit. Reload or use Back and Forward to revisit searches.
+
+## List API
+
+Try `GET /api/contacts?sort=createdAt&order=desc&limit=5`. The API accepts `name` or `createdAt`, `asc` or `desc`, and a limit of 1–25. Defaults are name, ascending, and 25. Each response includes `contacts` and `pagination`. Send the returned `nextCursor` as `after` or `previousCursor` as `before`. A null cursor marks the end in that direction. Keep the same search, filters, sort and limit for that traversal. Start a new traversal by omitting both cursors whenever these change.
+
+## Contact details
+
+Open a name in the table or mobile cards to view the contact. Back to contacts restores the originating directory URL. A direct link such as [Leah Nguyen](http://127.0.0.1:5173/contacts/seed-contact-13) opens independently and returns to the default directory.
+
+
+`GET /api/contacts/:id` returns one contact with assigned tags, timestamps and the current version. An unknown ID returns HTTP 404 with code `CONTACT_NOT_FOUND`. Try `curl -i http://127.0.0.1:3001/api/contacts/seed-contact-13` to inspect Leah Nguyen's record.
+
+## Editing API
+
+Select **Edit contact**, change a field and choose **Save changes**. To demonstrate conflict handling, open the same contact in two tabs and start editing in both. Change the company differently in each, save the first tab, then save the second. Choose a value, apply it to the draft and save again if changes remain.
+
+Send `PATCH /api/contacts/:id` with JSON such as `{"version":1,"changes":{"company":"Harbor Labs","phone":null}}`. Use the version returned by GET when editing began. Include only changed fields among firstName, lastName, company, phone and email. Null or blank clears an optional field. The API trims text and lowercases emails. Phone accepts 7–15 digits with common formatting.
+
+A successful edit returns the saved contact. An unchanged normalized patch preserves the version and activity history. Invalid fields return 400. Duplicate email returns 409 with `EMAIL_IN_USE`. A stale version returns 409 with `STALE_CONTACT_VERSION` and the latest contact for review. Each effective edit increments the version and records one event in a single transaction.
+
+`GET /api/contacts/:id/activity` returns up to 20 recent events, newest first. Existing contacts without events return an empty array. Both endpoints return 404 for unknown IDs.
+
+## Tagging and activity
+
+Select a tag on a contact to add or remove it immediately. In the list, select rows or the current page, choose a tag and assign it. Selection resets when the list criteria or page change. Assignment is atomic for up to 25 contacts. Tag changes also increment the contact version, so an editor with an older copy reviews them before saving. Repeated assignments leave existing memberships alone. Recent activity shows the latest 20 events with local timestamps.
+
+## Decisions and data model
+
+- SQLite keeps setup local. Contact stores profile fields, optional unique email, search keys, timestamps and a version. ContactTag joins Contact to Tag with a composite primary key. ContactActivity records contact ID, event type, time and an optional tag label.
+- The URL owns search, filters, sorting and cursor boundaries. A unique ID breaks sort ties. The API provides forward and reverse traversal. Edits can move rows across live page boundaries.
+- Editing captures the original version separately from the query cache. The database checks the ID and version in the write. After a conflict the editor combines independent changes, asks about overlapping changes and requires review. Failed requests preserve the draft in memory. On success the saved record replaces its detail cache entry and affected lists, options and history refresh. See [design and API](DESIGN.md).
+
+## Limitations and scaling
+
+This is a local single-account demo with a fixed tag catalog, no authentication and no durable draft recovery after closing a tab. Phone validation covers common formats without extensions. Other tabs discover changes on refetch or save. SQLite serializes writes and literal substring searches can scan rows.
+
+For millions of contacts per account, scope authorization, unique email and cursor indexes by account. Use PostgreSQL with pooled connections and indexed normalized search, such as trigram indexes for substring lookups. Measure query plans for common filter combinations and paginate company suggestions. At millions of updates per day, keep transactions short, partition history by time and archive older events. For simultaneous editors retain conditional writes, monitor contention and consider targeted invalidation events for frequently viewed contacts.
+
+## AI assistance
+
+ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page and the tag details in conflict review. An initial proposal included React Hook Form and Tailwind. The implementation uses five controlled fields, pure comparison helpers and plain CSS to keep draft reconciliation explicit and avoid additional frontend dependencies.

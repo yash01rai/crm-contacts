@@ -32,3 +32,32 @@ Use npm workspaces and run both apps locally with a single development command. 
 | ContactActivity | ID, contact ID foreign key, type, timestamp, and optional tag name at the time of the event |
 
 Normalize emails with trim and lowercase, store blanks as NULL, and enforce uniqueness in SQLite. Store a normalized phone search value so formatted and unformatted phone input can match. Define case-insensitive alphabetical order using a normalized sort key with the contact ID as the final tie-breaker. Index that key with ID, creation date with ID, and activity by contact ID, timestamp, and ID. Use company and tag as the two independent list filters. Seed several pages of data, including contacts with tied sort values, missing optional values, and varied tags and companies.
+
+## API contracts
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/contacts` | Accepts `q`, `tagId`, `company`, `sort=name\|createdAt`, `order=asc\|desc`, `limit`, and one of `after` or `before`. Returns contacts and nullable previous and next cursors. |
+| `GET /api/contacts/options` | Returns the company filter options and available tags. |
+| `GET /api/contacts/:id` | Returns the contact, assigned tags, and current version. |
+| `PATCH /api/contacts/:id` | Accepts `version` and a partial object of editable fields. Omitted fields are unchanged and explicit null clears optional fields. Returns the updated contact. |
+| `PUT /api/contacts/:id/tags/:tagId` | Ensures the tag is assigned and returns the current contact. |
+| `DELETE /api/contacts/:id/tags/:tagId` | Ensures the tag is absent and returns the current contact. |
+| `POST /api/contacts/bulk-tags` | Accepts a tag ID and 1–25 unique contact IDs. Validates the targets and applies the assignment atomically. Returns added and already-assigned counts. |
+| `GET /api/contacts/:id/activity` | Returns up to 20 recent events newest first, with ID as the tie-breaker. |
+
+Use an error envelope with `code`, `message`, and optional `fieldErrors`. Invalid input or cursor gets 400, an unknown resource gets 404, and duplicate email gets 409 with a distinct `EMAIL_IN_USE` code. A stale edit gets 409 with `STALE_CONTACT_VERSION` and the latest contact snapshot.
+
+## Search and navigation
+
+Put the committed query, filters, sort, and cursor in the list URL. Debounce the search draft by about 300 ms and query from two trimmed characters onward. Clear the committed search when the field is cleared and show a hint for a single character. Reset pagination when query, filters, or sort change. Use the complete list parameters as the query key and forward the query's abort signal to the HTTP request. Keep prior rows visible while the next result loads and disable bulk actions on transitional data. Scope selection to the current results view.
+
+Use two-way keyset pagination. Encode the boundary sort value, contact ID, and list criteria in an opaque cursor. Validate its shape and criteria on the server. For Previous, query in the reverse direction, then restore display order before returning the rows. Use the first and last displayed records to form the navigation cursors. This makes bookmarked pages and refreshed Previous/Next links work without storing a cursor history. Results can shift if rows are edited between requests. A snapshot across pages is outside the demo scope.
+
+## Editing, tags, and activity
+
+Use a transactional conditional update on contact ID and submitted version. Increment the version, set the timestamp, and insert `CONTACT_UPDATED` in the same transaction when editable fields change. A stale write never creates an activity record. The database unique constraint remains authoritative when two requests attempt the same email.
+
+On a stale response, compare normalized editable fields across the original snapshot, local draft, and latest server snapshot. Keep server-only changes and carry forward local-only changes. If both sides changed a field differently, show both values and ask the user to choose. Retry only after confirmation, using the latest version and a patch relative to the latest snapshot. Handle a second conflict with the same flow. A tag change alone also makes an edit stale. The review lists tags added and removed, and the draft needs no field choices. Protect dirty drafts on in-app navigation and reload, and prevent duplicate submissions while a save is pending.
+
+Tag operations express desired membership and are safe to repeat. Add or remove the join row, bump the contact version and timestamp, and record the corresponding activity together when membership actually changes. A repeated operation with an already satisfied outcome produces no duplicate event. Bulk assignment follows the same rules inside one transaction and fails as a whole for invalid targets.
