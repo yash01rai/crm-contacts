@@ -1,6 +1,14 @@
 # CRM Contact Workspace
 
-Browse, edit and tag 120 seeded contacts. The React and TypeScript app uses Vite, React Router, TanStack Query and plain CSS. Express validates edits with Zod and persists changes through Prisma and SQLite.
+Browse, search, edit and tag 120 seeded contacts, with activity history and review of conflicting edits.
+
+## Tech stack
+
+- **Frontend:** React 19, TypeScript, Vite, React Router, TanStack Query and plain CSS.
+- **Backend:** Node.js, Express 5, Zod, Prisma 7 and SQLite.
+- **Testing:** Node's test runner, Playwright, ESLint and GitHub Actions.
+
+The brief prefers Vue and accepts other modern frameworks. I chose React with TanStack Query and React Router because they cover the main frontend risks here: canceled and stale requests, cached results, URL state and unsaved edits. The same structure would carry over to Vue Router and TanStack Query for Vue.
 
 ## Local setup
 
@@ -14,13 +22,15 @@ npm run dev
 
 Open [the contacts page](http://127.0.0.1:5173/). Vite proxies `/api` to Express on port 3001. Press Ctrl+C in the development terminal to stop both servers.
 
+`npm ci` currently reports four high severity advisories. They come from the Prisma command-line tool, which runs migrations, and the running API does not load the affected packages. npm's suggested fix is a downgrade to Prisma 6, so I kept version 7.
+
 | Command | When to use it |
 | --- | --- |
 | `npm ci` | Install the versions in the lockfile after cloning or pulling dependency changes. |
 | `npm run db:setup` | Generate Prisma Client, apply existing migrations, and add missing seed records. Safe to rerun against the demo database. |
 | `npm run dev` | Start Vite and Express with file watching. |
-| `npm test` | Run the API integration suite with temporary databases and 18 fixed contacts and the frontend draft tests. |
-| `npm test -w @crm/web` | Check draft creation, normalization, change detection and field validation. |
+| `npm test` | Run the API integration suite with temporary databases and 18 fixed contacts, then the frontend unit tests. |
+| `npm test -w @crm/web` | Check draft creation, normalization, change detection, field validation and page position. |
 | `npm run test:browser` | Run `npx playwright install chromium` once first. Builds both apps and exercises the UI in Chromium against a disposable seeded database. |
 | `npm run lint` | Run ESLint with TypeScript, React Hooks and accessibility rules. Warnings fail the command. |
 | `npm run typecheck` | Check TypeScript in both apps without building. |
@@ -47,7 +57,6 @@ Try `GET /api/contacts?sort=createdAt&order=desc&limit=5`. The API accepts `name
 
 Open a name in the table or mobile cards to view the contact. Back to contacts restores the originating directory URL. A direct link such as [Leah Nguyen](http://127.0.0.1:5173/contacts/seed-contact-13) opens independently and returns to the default directory.
 
-
 `GET /api/contacts/:id` returns one contact with assigned tags, timestamps and the current version. An unknown ID returns HTTP 404 with code `CONTACT_NOT_FOUND`. Try `curl -i http://127.0.0.1:3001/api/contacts/seed-contact-13` to inspect Leah Nguyen's record.
 
 ## Editing API
@@ -64,17 +73,42 @@ A successful edit returns the saved contact. An unchanged normalized patch prese
 
 Select a tag on a contact to add or remove it immediately. In the list, select rows or the current page, choose a tag and assign it. Selection resets when the list criteria or page change. Assignment is atomic for up to 25 contacts. Tag changes also increment the contact version, so an editor with an older copy reviews them before saving. Repeated assignments leave existing memberships alone. Recent activity shows the latest 20 events with local timestamps.
 
-## Decisions and data model
+## Technical decisions
 
-- SQLite keeps setup local. Contact stores profile fields, optional unique email, search keys, timestamps and a version. ContactTag joins Contact to Tag with a composite primary key. ContactActivity records contact ID, event type, time and an optional tag label.
-- The URL owns search, filters, sorting and cursor boundaries. A unique ID breaks sort ties. The API provides forward and reverse traversal. Edits can move rows across live page boundaries.
-- Editing captures the original version separately from the query cache. The database checks the ID and version in the write. After a conflict the editor combines independent changes, asks about overlapping changes and requires review. Failed requests preserve the draft in memory. On success the saved record replaces its detail cache entry and affected lists, options and history refresh. See [design and API](DESIGN.md).
+- SQLite keeps setup local, with no database service to install.
+- The URL owns search, filters, sorting and cursor boundaries, so any view can be shared or reloaded. TanStack Query owns server state and the edit form owns the draft.
+- Cursor pagination continues from the last row shown, so contacts added or removed on earlier pages do not cause repeats or gaps. A unique ID breaks sort ties. The API provides forward and reverse traversal. Edits can move rows across live page boundaries.
 
-## Limitations and scaling
+See [design and API](DESIGN.md) for the reasoning and trade-offs.
 
-This is a local single-account demo with a fixed tag catalog, no authentication and no durable draft recovery after closing a tab. Phone validation covers common formats without extensions. Other tabs discover changes on refetch or save. SQLite serializes writes and literal substring searches can scan rows.
+## Data model
 
-For millions of contacts per account, scope authorization, unique email and cursor indexes by account. Use PostgreSQL with pooled connections and indexed normalized search, such as trigram indexes for substring lookups. Measure query plans for common filter combinations and paginate company suggestions. At millions of updates per day, keep transactions short, partition history by time and archive older events. For simultaneous editors retain conditional writes, monitor contention and consider targeted invalidation events for frequently viewed contacts.
+- **Contact** stores profile fields, an optional unique email, search keys, timestamps and a version.
+- **Tag** holds the fixed tag catalog. **ContactTag** joins Contact to Tag with a composite primary key.
+- **ContactActivity** records the contact ID, event type, time and an optional tag label.
+
+## Concurrent updates
+
+Each contact has a version. Editing captures the original version separately from the query cache, and the database checks the ID and version in the write itself. A stale save changes nothing and returns the latest contact.
+
+The editor then combines independent changes, asks about overlapping changes and requires review before saving again. Failed requests preserve the draft in memory. On success the saved record replaces its detail cache entry, and affected lists, options and history refresh.
+
+## Known issues and limitations
+
+- This is a local single-account demo with no authentication and a fixed tag catalog.
+- Drafts are lost when a tab closes, after the browser's unsaved changes warning.
+- Phone validation covers common formats without extensions.
+- Other tabs discover changes on refetch or save.
+- The pager has no jump to a page number.
+- SQLite serializes writes, and literal substring searches can scan rows.
+- Browser tests run in Chromium only.
+
+## Scaling
+
+- **Millions of contacts per account:** scope authorization, unique email and cursor indexes by account. Paginate company suggestions, and cap or cache the total count.
+- **Millions of updates per day:** keep transactions short, partition history by time and archive older events.
+- **Frequent searches and filters:** use PostgreSQL with indexed normalized search, such as trigram indexes for substring lookups. Measure query plans for common filter combinations.
+- **Many simultaneous users:** pool connections, retain conditional writes and monitor contention. Consider targeted invalidation events for frequently viewed contacts.
 
 ## AI assistance
 
