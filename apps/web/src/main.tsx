@@ -8,7 +8,11 @@ import { NotFoundPage } from './NotFoundPage'
 import './styles.css'
 
 // Create the in-memory cache once so React renders can reuse earlier search results.
-const queryClient = new QueryClient()
+// Queries pause without a message while offline by default. Let them fail instead, so the page
+// explains the problem and offers a retry, then refetch when the connection returns.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { networkMode: 'always', refetchOnReconnect: true } },
+})
 
 // Most visits start on the directory, so fetch the contact page and its editor on first use.
 const ContactDetailsPage = lazy(async () => {

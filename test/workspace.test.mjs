@@ -557,3 +557,26 @@ test('Back and Forward restore the search text, controls and results together', 
   await page.goForward()
   await shows('casey', 'Name A–Z', '1–2 of 2 contacts')
 })
+
+test('losing the connection shows an error, and reconnecting loads the page', async t => {
+  const page = await open(t, '/')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await page.context().setOffline(true)
+  await button(page, 'Next').click()
+  await page.getByRole('alert').getByText('Could not load contacts.').waitFor()
+  await page.context().setOffline(false)
+  await page.getByText('6–10 of 18 contacts').waitFor()
+  assert.equal(await page.getByRole('alert').count(), 0)
+
+  // Visit one contact first so the page's code is loaded and only its data is missing.
+  await page.locator('tbody a').first().click()
+  await button(page, 'Edit contact').waitFor()
+  await button(page, 'Back to contacts').click()
+  const link = page.locator('tbody a').nth(1)
+  const name = (await link.innerText()).split('\n').at(-1).trim()
+  await page.context().setOffline(true)
+  await link.click()
+  await page.getByRole('alert').getByText('Could not load this contact.').waitFor()
+  await page.context().setOffline(false)
+  await page.getByRole('heading', { name }).waitFor()
+})

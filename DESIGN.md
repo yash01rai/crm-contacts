@@ -52,7 +52,7 @@ Use an error envelope with `code`, `message`, and optional `fieldErrors`. Invali
 
 ## Search and navigation
 
-Put the committed query, filters, sort, and cursor in the list URL. Debounce the search draft by about 300 ms and query from two trimmed characters onward. Clear the committed search when the field is cleared and show a hint for a single character. Reset pagination when query, filters, or sort change. Use the complete list parameters as the query key and forward the query's abort signal to the HTTP request. Keep prior rows visible while the next result loads and disable bulk actions on transitional data. Scope selection to the current results view.
+Put the committed query, filters, sort, and cursor in the list URL. Debounce the search draft by about 300 ms and query from two trimmed characters onward. Clear the committed search when the field is cleared and show a hint for a single character. Reset pagination when query, filters, or sort change. Use the complete list parameters as the query key and forward the query's abort signal to the HTTP request. Keep prior rows visible while the next result loads and disable bulk actions on transitional data. Scope selection to the current results view. Reads fail straight away when the browser is offline, so the page shows its error and retry, and they refetch when the connection returns.
 
 The select component follows the ARIA select-only combobox pattern, so it looks the same on every platform and keeps keyboard, typeahead and screen reader support. The trade-off is owning behavior that a native select provides for free, which the browser tests cover.
 
