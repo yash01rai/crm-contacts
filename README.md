@@ -78,4 +78,6 @@ For millions of contacts per account, scope authorization, unique email and curs
 
 ## AI assistance
 
-ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page and the tag details in conflict review. An initial proposal included React Hook Form and Tailwind. The implementation uses five controlled fields, pure comparison helpers and plain CSS to keep draft reconciliation explicit and avoid additional frontend dependencies.
+ChatGPT and Codex assisted with design discussions, code, test scenarios, debugging and documentation. Claude Code reviewed the finished app against the brief, then added linting, the not-found page and the tag details in conflict review.
+
+**Suggestions I rejected:** Claude Code suggested that tag changes stop incrementing the contact version, to avoid conflicts caused only by tags. I kept the increment because an editor should know the record changed since they opened it. The conflict review now lists the tag changes instead. I also dropped an early AI proposal to use React Hook Form and Tailwind. Five controlled fields and plain CSS keep the draft comparison explicit with fewer dependencies.
