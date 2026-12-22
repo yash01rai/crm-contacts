@@ -404,3 +404,30 @@ test('the sorted column tells screen readers its direction', async t => {
   await choose(page, 'Sort by', 'Oldest first')
   await header('Created', 'ascending')
 })
+
+test('the contact page loads on demand and recovers when its code cannot be fetched', async t => {
+  const page = await open(t, '/')
+  const pageCode = /ContactDetailsPage-[^/]+\.js$/
+  const requests = []
+  page.on('request', request => { if (pageCode.test(request.url())) requests.push(request) })
+  await page.reload()
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  assert.equal(requests.length, 0)
+
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route(pageCode, async route => {
+    await gate
+    await route.abort()
+  }, { times: 1 })
+  await page.getByRole('link', { name: 'Anika Shah' }).click()
+  try {
+    await page.getByText('Loading contact…').waitFor()
+  } finally { release() }
+  await page.getByRole('heading', { name: 'This page could not load' }).waitFor()
+  assert.equal(page.url(), root + '/contacts/seed-contact-02')
+  await button(page, 'Try again').click()
+  await page.getByRole('heading', { name: 'Anika Shah' }).waitFor()
+  await button(page, 'Back to contacts').click()
+  await page.getByText('1–5 of 18 contacts').waitFor()
+})

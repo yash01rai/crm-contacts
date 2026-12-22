@@ -11,6 +11,7 @@ apps/
   web/src/
     main.tsx                 Router and providers
     NotFoundPage.tsx         Fallback for unknown addresses
+    LoadErrorPage.tsx        Retry when the contact page cannot load
     components/              Button, select, confirmation dialog and icons
     features/contacts/        List, detail, editor, list URL state, contact API hooks
   api/
@@ -58,6 +59,8 @@ The select component follows the ARIA select-only combobox pattern, so it looks 
 Use two-way keyset pagination. Encode the boundary sort value, contact ID, and list criteria in an opaque cursor. Validate its shape and criteria on the server. For Previous, query in the reverse direction, then restore display order before returning the rows. Use the first and last displayed records to form the navigation cursors. This makes bookmarked pages and refreshed Previous/Next links work without storing a cursor history. Results can shift if rows are edited between requests. A snapshot across pages is outside the demo scope.
 
 A cursor has no page number, so the API counts the matches and those before the first returned row in the same transaction as the page. The browser derives the range and page number from these counts, and the same counts decide whether Previous and Next exist. The URL holds only the cursor because a stored page number would become wrong once contacts change. Direct jumps to a page number would need offset queries and are left out. Search, filters and sorting cover finding a contact. Counting reads every match, which is fast at this scale. For millions of contacts, cap or cache the total and fetch one extra row to detect the next page.
+
+The contact page and its editor load when a contact is first opened, which keeps them out of the directory's initial download. If that request fails, the page offers a reload.
 
 ## Editing, tags, and activity
 
