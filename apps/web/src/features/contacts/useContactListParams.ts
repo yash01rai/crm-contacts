@@ -66,6 +66,8 @@ export function useContactListParams() {
     setParams(updated)
   }, [params, setParams])
 
+
+  // debounce the search input to avoid excessive API calls and history entries.
   useEffect(() => {
     if (error || value === term) return
     // Cancel the previous timer on typing, navigation, or unmount.
