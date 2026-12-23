@@ -10,11 +10,13 @@
     "db:init": "cross-env RUST_LOG=info prisma migrate deploy && node --import tsx prisma/seed.ts",
     "db:migrate:dev": "cross-env RUST_LOG=info prisma migrate dev",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "generate": "prisma generate"
   },
   "dependencies": {
     "@crm/contracts": "*",
     "@prisma/adapter-better-sqlite3": "^7.0.0",
+    "@prisma/adapter-libsql": "^7.10.1",
     "@prisma/client": "^7.0.0",
     "express": "^5.0.0",
     "zod": "^4.6.7"

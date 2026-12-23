@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint'
 
 export default defineConfig([
   // Prisma owns the generated client. Lint only the code maintained in this repository.
-  globalIgnores(['**/dist/', 'apps/api/src/generated/']),
+  globalIgnores(['**/dist/', 'apps/api/src/generated/', '.vercel/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

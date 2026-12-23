@@ -1,6 +1,6 @@
 import type { Contact, UpdateContactRequest } from '@crm/contracts'
 import { Prisma } from '../generated/prisma/client.js'
-import { database } from '../lib/database.js'
+import { writeTransaction } from '../lib/database.js'
 import { contactFields, getContactById, toContact } from './contact.js'
 import { normalizeSearchText, phoneDigits } from './normalize.js'
 
@@ -10,8 +10,14 @@ type UpdateResult =
   | { status: 'duplicate' }
   | { status: 'stale'; latest: Contact }
 
+// The hosted database driver reports a unique violation as P2039 and names the column only in the message.
+export function isDuplicateEmail(error: unknown) {
+  return error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2002' ||
+    (error.code === 'P2039' && error.message.includes('UNIQUE constraint failed: Contact.email')))
+}
+
 export async function updateContact(id: string, { version, changes }: UpdateContactRequest): Promise<UpdateResult> {
-  const outcome = await database.$transaction(async (tx): Promise<UpdateResult | null> => {
+  const outcome = await writeTransaction(async (tx): Promise<UpdateResult | null> => {
     // Check staleness before detecting a no-op. Even an identical draft may be outdated.
     const row = await tx.contact.findUnique({ where: { id }, select: contactFields })
     if (!row) return { status: 'missing' }
@@ -39,7 +45,7 @@ export async function updateContact(id: string, { version, changes }: UpdateCont
       count = result.count
     } catch (error) {
       // Email is the only editable unique column. Keep activity failures out of this mapping.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && changes.email) {
+      if (isDuplicateEmail(error) && changes.email) {
         return { status: 'duplicate' }
       }
       throw error

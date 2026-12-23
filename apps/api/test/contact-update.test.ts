@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Prisma } from '../src/generated/prisma/client.js'
 import { startTestApi } from './test-api.js'
 
 // Use independent seed IDs for writes so the tests do not depend on execution order.
@@ -143,4 +144,28 @@ test('a missing contact is distinct from an empty history', async () => {
   const update = await patch('99', { company: 'Missing' })
   assert.equal(update.status, 404)
   assert.deepEqual(update.data, await missing.json())
+})
+
+test('hosted database errors retry a busy write and still identify a duplicate email', async () => {
+  const { writeTransaction } = await import('../src/lib/database.js')
+  const { isDuplicateEmail } = await import('../src/contacts/update-contact.js')
+  const hostedError = (message: string) =>
+    new Prisma.PrismaClientKnownRequestError(message, { code: 'P2039', clientVersion: 'test' })
+
+  // Fail after a real write. The retry must start from a clean rollback, not add a second event.
+  let attempts = 0
+  await writeTransaction(async tx => {
+    attempts += 1
+    await tx.contactActivity.create({ data: { contactId: 'seed-contact-10', type: 'CONTACT_UPDATED' } })
+    if (attempts === 1) throw hostedError('SQLITE_BUSY: database is locked')
+  })
+  assert.equal(attempts, 2)
+  assert.equal((await activity('10')).length, 1)
+
+  const failure = hostedError('no such table')
+  await assert.rejects(writeTransaction(async () => { attempts += 1; throw failure }), failure)
+  assert.equal(attempts, 3)
+
+  assert.ok(isDuplicateEmail(hostedError('SQLite error: UNIQUE constraint failed: Contact.email')))
+  assert.ok(!isDuplicateEmail(failure))
 })

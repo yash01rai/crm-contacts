@@ -7,3 +7,5 @@ dist/
 *.db-shm
 *.db-wal
 /apps/api/src/generated/
+.vercel
+.env*.local

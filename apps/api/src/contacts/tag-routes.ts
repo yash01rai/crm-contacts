@@ -1,7 +1,7 @@
 import { Router, json } from 'express'
 import { z } from 'zod'
 import type { BulkTagRequest, BulkTagResult } from '@crm/contracts'
-import { database } from '../lib/database.js'
+import { writeTransaction } from '../lib/database.js'
 import { contactFields, toContact } from './contact.js'
 
 const id = z.string().trim().min(1).max(100)
@@ -12,7 +12,7 @@ const bulkSchema = z.strictObject({
 
 // Both single and bulk operations express desired membership. A retry changes only missing work.
 async function setMembership({ contactIds, tagId }: BulkTagRequest, assigned: boolean, single: boolean) {
-  return database.$transaction(async tx => {
+  return writeTransaction(async tx => {
     const tag = await tx.tag.findUnique({ where: { id: tagId } })
     if (!tag) return { code: 'TAG_NOT_FOUND', message: 'Tag not found.' }
 
