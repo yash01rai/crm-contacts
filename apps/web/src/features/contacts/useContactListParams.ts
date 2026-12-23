@@ -48,8 +48,8 @@ export function useContactListParams() {
   if (previousLocation !== location) {
     setPreviousLocation(location)
     // Back can change only the filters. Drop a pending edit even if q is identical.
-    // A dropdown click, however, should preserve a one-character draft and its hint.
-    if (navigation === 'POP' || !validationMessage(draft.trim())) setDraft(urlValue)
+    // Our own updates keep the typed text, including a trailing space or a newer letter.
+    if (navigation === 'POP') setDraft(urlValue)
   }
 
   const value = draft.trim()

@@ -524,6 +524,24 @@ test('fast typing sends one search after the pause and adds one history entry', 
   assert.equal(await search(page).inputValue(), '')
 })
 
+test('a pause while typing keeps the space and any later letters', async t => {
+  const page = await open(t, '/')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await search(page).pressSequentially('Casey ')
+  // The search runs during the pause and must leave the unfinished text alone.
+  await page.waitForURL(root + '/?q=Casey')
+  await page.getByText('1–2 of 2 contacts').waitFor()
+  assert.equal(await search(page).inputValue(), 'Casey ')
+  await search(page).pressSequentially('Morgan')
+  await page.waitForURL(root + '/?q=Casey+Morgan')
+  assert.equal(await search(page).inputValue(), 'Casey Morgan')
+  await page.getByText('1–2 of 2 contacts').waitFor()
+  // Back still restores the earlier search.
+  await page.goBack()
+  await page.waitForURL(root + '/?q=Casey')
+  assert.equal(await search(page).inputValue(), 'Casey')
+})
+
 // Hold the first search open while a second one finishes.
 async function overtake(page) {
   await page.getByText('1–5 of 18 contacts').waitFor()
