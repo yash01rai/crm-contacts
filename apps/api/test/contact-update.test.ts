@@ -169,3 +169,24 @@ test('hosted database errors retry a busy write and still identify a duplicate e
   assert.ok(isDuplicateEmail(hostedError('SQLite error: UNIQUE constraint failed: Contact.email')))
   assert.ok(!isDuplicateEmail(failure))
 })
+
+test('unknown routes and unreadable bodies return JSON errors', async () => {
+  const original = await get(url('05'))
+  for (const [method, path] of [['GET', '/seed-contact-05/unknown'], ['DELETE', '/seed-contact-05'], ['POST', '']]) {
+    const response = await fetch(baseUrl + path, { method: method! })
+    assert.equal(response.status, 404)
+    assert.equal((await response.json()).code, 'NOT_FOUND')
+  }
+  const body = JSON.stringify({ version: 1, changes: { company: 'Unread' } })
+  for (const [headers, status, code] of [
+    [{ 'Content-Type': 'application/json; charset=x-unknown' }, 415, 'UNSUPPORTED_MEDIA_TYPE'],
+    [{ 'Content-Type': 'application/json', 'Content-Encoding': 'x-unknown' }, 415, 'UNSUPPORTED_MEDIA_TYPE'],
+    // The body is not really compressed, so it cannot be read.
+    [{ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, 400, 'VALIDATION_ERROR'],
+  ] as const) {
+    const response = await fetch(url('05'), { method: 'PATCH', headers, body })
+    assert.equal(response.status, status)
+    assert.equal((await response.json()).code, code)
+  }
+  assert.deepEqual(await get(url('05')), original)
+})

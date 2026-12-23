@@ -107,22 +107,16 @@ app.get('/api/contacts', async (request, response) => {
   response.json(await listContacts(criteria, page))
 })
 
+// Without this, Express answers unknown API addresses with an HTML page.
+app.use('/api', (_request, response) => {
+  response.status(404).json({ code: 'NOT_FOUND', message: 'No such API route.' } satisfies ApiErrorResponse)
+})
+
 const handleError: ErrorRequestHandler = (error: unknown, request, response, next) => {
   // Express must finish handling a partially sent response to avoid writing headers twice.
   if (response.headersSent) {
     next(error)
     return
-  }
-
-  // Parser errors occur before Zod runs. Never echo submitted contact data in the response.
-  if (error instanceof Error && 'type' in error) {
-    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
-      const large = error.type === 'entity.too.large'
-      response.status(large ? 413 : 400).json({
-        code: 'VALIDATION_ERROR', message: large ? 'Request too large.' : 'Invalid JSON.', fieldErrors: {},
-      } satisfies UpdateContactError)
-      return
-    }
   }
 
   // Express reports malformed percent-encoded path parameters before the route runs.
@@ -131,6 +125,22 @@ const handleError: ErrorRequestHandler = (error: unknown, request, response, nex
       code: 'INVALID_PATH',
       message: 'Invalid URL encoding.',
     } satisfies ApiErrorResponse)
+    return
+  }
+
+  // Body parser errors carry the matching 4xx status. Never echo submitted contact data in the response.
+  if (error instanceof Error && 'status' in error && typeof error.status === 'number' &&
+      error.status >= 400 && error.status < 500) {
+    if (error.status === 415) {
+      response.status(415).json({
+        code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Send UTF-8 JSON in a supported encoding.',
+      } satisfies ApiErrorResponse)
+      return
+    }
+    const large = error.status === 413
+    response.status(large ? 413 : 400).json({
+      code: 'VALIDATION_ERROR', message: large ? 'Request too large.' : 'Invalid JSON.', fieldErrors: {},
+    } satisfies UpdateContactError)
     return
   }
 
