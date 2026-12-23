@@ -2,11 +2,14 @@
 
 Browse, search, edit and tag 120 seeded contacts, with activity history and review of conflicting edits.
 
+**Live demo:** https://crm-contacts-sand.vercel.app. The sample data is shared, so you may see other visitors' edits.
+
 ## Tech stack
 
 - **Frontend:** React 19, TypeScript, Vite, React Router, TanStack Query and plain CSS.
 - **Backend:** Node.js, Express 5, Zod, Prisma 7 and SQLite.
 - **Testing:** Node's test runner, Playwright, ESLint and GitHub Actions.
+- **Hosting:** Vercel for the web app and API, with Turso as the hosted SQLite database.
 
 The brief prefers Vue and accepts other modern frameworks. I chose React with TanStack Query and React Router because they cover the main frontend risks here: canceled and stale requests, cached results, URL state and unsaved edits. The same structure would carry over to Vue Router and TanStack Query for Vue.
 
@@ -21,6 +24,8 @@ npm run dev
 ```
 
 Open [the contacts page](http://127.0.0.1:5173/). Vite proxies `/api` to Express on port 3001. Press Ctrl+C in the development terminal to stop both servers.
+
+Local runs use a SQLite file and need no accounts or environment variables. They never touch the live demo's data.
 
 `npm ci` currently reports four high severity advisories. They come from the Prisma command-line tool, which runs migrations, and the running API does not load the affected packages. npm's suggested fix is a downgrade to Prisma 6, so I kept version 7.
 
@@ -38,6 +43,12 @@ Open [the contacts page](http://127.0.0.1:5173/). Vite proxies `/api` to Express
 | `npm run db:migrate:dev -w @crm/api -- --name describe_change` | Create and apply a migration after a schema change. Review the SQL, then run `npm run db:setup` to regenerate the client. |
 
 The default database is `apps/api/prisma/contacts.db`. Its data survives server restarts. For a disposable database, set `DATABASE_URL` to `file:` followed by an absolute filesystem path before running setup and starting the API.
+
+## Deployment
+
+A push to `main` starts a Vercel build and the GitHub Actions checks together. The new version goes live only after linting, type checks and all tests pass.
+
+The API uses Turso when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set, and the local file otherwise. Migrations are applied to the hosted database separately. The automated tests run against local SQLite.
 
 ## Smoke check
 
@@ -75,7 +86,7 @@ Select a tag on a contact to add or remove it immediately. In the list, select r
 
 ## Technical decisions
 
-- SQLite keeps setup local, with no database service to install.
+- SQLite keeps local setup simple, with no database service to install. The live demo uses Turso because Vercel functions have no permanent disk for a database file.
 - The URL owns search, filters, sorting and cursor boundaries, so any view can be shared or reloaded. TanStack Query owns server state and the edit form owns the draft.
 - Cursor pagination continues from the last row shown, so contacts added or removed on earlier pages do not cause repeats or gaps. A unique ID breaks sort ties. The API provides forward and reverse traversal. Edits can move rows across live page boundaries.
 
@@ -96,7 +107,7 @@ The editor then combines independent changes, asks about overlapping changes and
 ## Known issues and limitations
 
 - Contacts can be viewed and edited, but not added or deleted. The brief does not ask for either, so every contact comes from the seed data.
-- This is a local single-account demo with no authentication and a fixed tag catalog.
+- This is a single-account demo with no authentication and a fixed tag catalog. Anyone with the live link can edit its data.
 - Drafts are lost when a tab closes, after the browser's unsaved changes warning.
 - Phone validation covers common formats without extensions.
 - Other tabs discover changes on refetch or save.

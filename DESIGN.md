@@ -3,7 +3,7 @@
 ## Stack and structure
 
 - **Web.** React, TypeScript, Vite, plain CSS, React Router, and TanStack Query. The URL owns list state, TanStack Query owns server state, and the form owns the draft. Local React state covers unfinished search text, row selection and dialog visibility.
-- **API.** Express with TypeScript, Zod, and Prisma over a local SQLite file. The relational model fits contacts, tags, and activity. SQLite eliminates the database service from reviewer setup and supports transactions. Its single-writer model limits concurrent write throughput. PostgreSQL would be the next step if load justified it.
+- **API.** Express with TypeScript, Zod, and Prisma over SQLite, using a local file in development and Turso when hosted. The relational model fits contacts, tags, and activity. SQLite eliminates the database service from reviewer setup and supports transactions. Its single-writer model limits concurrent write throughput. PostgreSQL would be the next step if load justified it.
 - **Verification.** Node’s built-in tests for draft logic, API integration tests with a temporary SQLite database, and Playwright for critical journeys. GitHub Actions runs linting, type checks, tests, and builds.
 
 ```text
