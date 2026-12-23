@@ -95,6 +95,7 @@ The editor then combines independent changes, asks about overlapping changes and
 
 ## Known issues and limitations
 
+- Contacts can be viewed and edited, but not added or deleted. The brief does not ask for either, so every contact comes from the seed data.
 - This is a local single-account demo with no authentication and a fixed tag catalog.
 - Drafts are lost when a tab closes, after the browser's unsaved changes warning.
 - Phone validation covers common formats without extensions.
