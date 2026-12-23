@@ -63,9 +63,9 @@ export function useContactListParams() {
       if (selection) updated.set(name, String(selection))
       else updated.delete(name)
     }
-    setParams(updated)
+    // Searching and paging stay on the same screen, so they keep its scroll position.
+    setParams(updated, { preventScrollReset: true })
   }, [params, setParams])
-
 
   // debounce the search input to avoid excessive API calls and history entries.
   useEffect(() => {

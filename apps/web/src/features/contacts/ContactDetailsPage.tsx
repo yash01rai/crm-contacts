@@ -4,7 +4,7 @@ import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { ContactEditForm } from './ContactEditForm'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { ContactNotFoundError, useContact } from './contacts-api'
+import { ContactNotFoundError, useContact, useContactTag } from './contacts-api'
 import { ContactTags, dateFormat, Email } from './ContactFields'
 import { ContactActivity } from './ContactActivity'
 import { TagEditor } from './TagEditor'
@@ -25,6 +25,8 @@ function ContactDetails({ id }: { id: string }) {
   // Capture the version the user saw on Edit. Cache refreshes replace data independently.
   const [original, setOriginal] = useState<Contact | null>(null)
   const [saved, setSaved] = useState(false)
+  // This request can outlive the tag buttons, which Edit replaces with the form.
+  const tagChange = useContactTag(id)
   const person = original ?? contact.data
   const title = person ? `${person.firstName} ${person.lastName}` : 'Contact details'
 
@@ -38,6 +40,15 @@ function ContactDetails({ id }: { id: string }) {
     document.title = `${title} | CRM Workspace`
     return () => { document.title = previousTitle }
   }, [title])
+
+  function changeTag(tagId: string, assigned: boolean) {
+    tagChange.mutate({ tagId, assigned }, {
+      // Edit may have captured the version just before this change. Exactly one version later means
+      // nobody else wrote in between, so the user's own tag is not a conflict to review.
+      onSuccess: latest => setOriginal(current =>
+        current && latest.version === current.version + 1 ? latest : current),
+    })
+  }
 
   function backToContacts() {
     // A direct link or new tab may have an unrelated previous history entry.
@@ -66,8 +77,8 @@ function ContactDetails({ id }: { id: string }) {
         </header>
         {contact.isPending && <p className="list-message" role="status">Loading contact…</p>}
         {saved && <p className="list-message" role="status">Contact saved.</p>}
-        {original && contact.data && original.version !== contact.data.version && (
-          <p className="list-message" role="status">This contact has changed elsewhere. Your draft is preserved.</p>
+        {original && contact.data && !tagChange.isPending && original.version !== contact.data.version && (
+          <p className="list-message warning" role="status">This contact has changed elsewhere. Your draft is preserved.</p>
         )}
         {contact.isError && (
           <div className="list-message">
@@ -87,7 +98,7 @@ function ContactDetails({ id }: { id: string }) {
           </div>
         )}
         {original && (
-          <ContactEditForm original={original} onReview={setOriginal} onFinish={didSave => {
+          <ContactEditForm original={original} waiting={tagChange.isPending} onReview={setOriginal} onFinish={didSave => {
             setSaved(didSave)
             setOriginal(null)
             // The Edit button returns to the DOM when the form unmounts.
@@ -104,12 +115,21 @@ function ContactDetails({ id }: { id: string }) {
               </>
             )}
             {/* Tags are outside the draft, so show the latest known set instead of the edit baseline. */}
-            {original && <div className="wide"><dt>Tags</dt><dd><ContactTags tags={(contact.data ?? original).tags} /></dd></div>}
+            {original && (
+              <div className="wide">
+                <dt>Tags</dt>
+                <dd>
+                  <ContactTags tags={(contact.data ?? original).tags} />
+                  {tagChange.isPending && <p className="hint" role="status">Updating tags…</p>}
+                  {tagChange.isError && <p className="hint invalid" role="alert">Could not confirm the tag change. Finish editing to retry.</p>}
+                </dd>
+              </div>
+            )}
             <div><dt>Created</dt><dd><time dateTime={person.createdAt}>{dateFormat.format(new Date(person.createdAt))}</time></dd></div>
             <div><dt>Last updated</dt><dd><time dateTime={person.updatedAt}>{dateFormat.format(new Date(person.updatedAt))}</time></dd></div>
           </dl>
         )}
-        {person && !original && <TagEditor contact={person} />}
+        {person && !original && <TagEditor contact={person} change={tagChange} onChange={changeTag} />}
       </article>
       {person && <ContactActivity id={id} />}
       </div>

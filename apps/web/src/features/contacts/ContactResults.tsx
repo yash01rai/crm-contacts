@@ -2,8 +2,9 @@ import type { ContactListItem, ContactPageParams } from '@crm/contracts'
 import { Link } from 'react-router'
 import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
 import { Select } from '../../components/Select'
-import { useBulkTag, useContactOptions } from './contacts-api'
+import { useContactOptions, type BulkTag } from './contacts-api'
 import { ContactTags, dateFormat, Email } from './ContactFields'
 
 // Both layouts show the full name, so screen readers can skip the decorative initials.
@@ -17,19 +18,39 @@ function ContactName({ contact }: { contact: ContactListItem }) {
   )
 }
 
-type ContactResultsProps = Pick<ContactPageParams, 'sort' | 'order'> & { contacts: ContactListItem[]; busy: boolean }
+// Name the tag, because the result can arrive after the page it was assigned from is gone.
+export function BulkMessage({ bulk }: { bulk: BulkTag }) {
+  const options = useContactOptions()
+  const tag = options.data?.tags.find(({ id }) => id === bulk.variables?.tagId)?.name ?? 'Tag'
+  if (bulk.isError) return <span role="alert">Could not confirm {tag} was added. Try again.</span>
+  if (!bulk.isSuccess) return <span role="status">Adding {tag}…</span>
+  const { added, alreadyAssigned } = bulk.data
+  return (
+    <span role="status">
+      {tag} added to {added} {added === 1 ? 'contact' : 'contacts'}.{alreadyAssigned > 0 && ` ${alreadyAssigned} already had it.`}
+    </span>
+  )
+}
 
-export function ContactResults({ contacts, busy, sort, order }: ContactResultsProps) {
+type ContactResultsProps = Pick<ContactPageParams, 'sort' | 'order'> & {
+  contacts: ContactListItem[]
+  busy: boolean
+  bulk: BulkTag
+}
+
+export function ContactResults({ contacts, busy, bulk, sort, order }: ContactResultsProps) {
   const [selection, setSelection] = useState<string[]>([])
   const [tagId, setTagId] = useState('')
   const options = useContactOptions()
-  const bulk = useBulkTag()
   const bulkBar = useRef<HTMLDivElement>(null)
   const pageCheckbox = useRef<HTMLInputElement>(null)
   // Restrict submissions to visible IDs even if a refetch removes a selected row.
   const ids = contacts.map(contact => contact.id)
   const selected = ids.filter(id => selection.includes(id))
   const locked = busy || bulk.isPending
+  const finished = bulk.isSuccess || bulk.isError
+  // The Assign button reports progress, except on a page opened while the request was running.
+  const message = finished || (bulk.isPending && !selected.length)
 
   // Screen readers announce the order with the header of the one sorted column.
   const sorted = (column: typeof sort) =>
@@ -54,7 +75,8 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
 
   return (
     <>
-      <div ref={bulkBar} className={selected.length ? 'bulk-bar selecting' : 'bulk-bar'}>
+      {/* Keep the bar in view for its result too, which appears where the button was pressed. */}
+      <div ref={bulkBar} className={selected.length || message ? 'bulk-bar pinned' : 'bulk-bar'}>
         <label>
           <input type="checkbox" aria-disabled={locked || undefined} checked={selected.length === ids.length}
             ref={node => {
@@ -79,11 +101,21 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
             )}>{bulk.isPending ? 'Assigning…' : `Assign to ${selected.length}`}</Button>
           </>
         )}
-        {bulk.isSuccess && <span role="status">Added to {bulk.data.added}. Already assigned to {bulk.data.alreadyAssigned}.</span>}
-        {bulk.isError && <span role="alert">Could not confirm assignment. Check the selection and try again.</span>}
+        {message && (
+          <div className="bulk-message">
+            <BulkMessage bulk={bulk} />
+            {finished && (
+              <Button variant="quiet" className="icon-button" aria-label="Dismiss message" onClick={() => {
+                bulk.reset()
+                // This button disappears. Its neighbor takes focus without moving the page.
+                pageCheckbox.current?.focus({ preventScroll: true })
+              }}><Icon name="close" /></Button>
+            )}
+          </div>
+        )}
       </div>
       {/* Row and column headers give each cell context when navigating the table. */}
-      <div className="table-scroll">
+      <div className="contact-table">
         <table>
           <caption className="visually-hidden">Contacts</caption>
           <thead>
@@ -105,7 +137,7 @@ export function ContactResults({ contacts, busy, sort, order }: ContactResultsPr
                 <th scope="row"><ContactName contact={contact} /></th>
                 <td><Email value={contact.email} /></td>
                 <td className="nowrap">{contact.phone ?? '—'}</td>
-                <td>{contact.company ?? '—'}</td>
+                <td><span className="long-value">{contact.company ?? '—'}</span></td>
                 <td><ContactTags tags={contact.tags} /></td>
                 <td className="nowrap"><time dateTime={contact.createdAt}>{dateFormat.format(new Date(contact.createdAt))}</time></td>
               </tr>

@@ -1,11 +1,16 @@
 import type { Contact } from '@crm/contracts'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
-import { useContactOptions, useContactTag } from './contacts-api'
+import { useContactOptions, type ContactTagChange } from './contacts-api'
 
-export function TagEditor({ contact }: { contact: Contact }) {
+interface TagEditorProps {
+  contact: Contact
+  change: ContactTagChange
+  onChange: (tagId: string, assigned: boolean) => void
+}
+
+export function TagEditor({ contact, change, onChange }: TagEditorProps) {
   const options = useContactOptions()
-  const change = useContactTag(contact.id)
   // A toggle represents one membership. Keep assigned tags removable even if options fail.
   const tags = options.data?.tags ?? contact.tags
   return (
@@ -18,7 +23,7 @@ export function TagEditor({ contact }: { contact: Contact }) {
             <button key={tag.id} type="button" className="tag-toggle" data-tag={tag.id} aria-pressed={active}
               // Keep keyboard focus on the tag while it saves, and ignore presses until then.
               aria-disabled={change.isPending || undefined}
-              onClick={() => { if (!change.isPending) change.mutate({ tagId: tag.id, assigned: !active }) }}>
+              onClick={() => { if (!change.isPending) onChange(tag.id, !active) }}>
               {tag.name} <Icon name={active ? 'check' : 'plus'} />
             </button>
           )

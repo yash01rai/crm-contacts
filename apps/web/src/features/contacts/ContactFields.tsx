@@ -7,7 +7,7 @@ export const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'mediu
 export function Email({ value }: { value: string | null }) {
   if (!value) return '—'
   const at = value.lastIndexOf('@')
-  return <>{value.slice(0, at)}<wbr />{value.slice(at)}</>
+  return <span className="long-value">{value.slice(0, at)}<wbr />{value.slice(at)}</span>
 }
 
 export function ContactTags({ tags }: { tags: Contact['tags'] }) {

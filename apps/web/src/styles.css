@@ -19,10 +19,17 @@
   --accent-strong: #104c38;
   --tint: #ebf6f0;
   --danger: #a12c24;
+  --warning: #6b4300;
+  --warning-tint: #fdf1d8;
 
   --control: 2.75rem;
   --radius: 0.5rem;
   --gutter: 1.5rem;
+
+  /* Rows pinned while scrolling. Each one starts where the row above it ends. */
+  --header: 3.5rem;
+  --bulk-bar: 3.875rem;
+  --pinned-top: 0rem;
 }
 
 /* Each tag keeps one color wherever it appears. The name always accompanies the dot. */
@@ -55,9 +62,13 @@ h2 { font-size: 1.0625rem; line-height: 1.3; }
 .icon { flex: none; width: 1.125rem; height: 1.125rem; }
 
 /* Page frame */
-.top-bar { border-bottom: 1px solid var(--line); background: var(--surface); }
+.top-bar { height: var(--header); border-bottom: 1px solid var(--line); background: var(--surface); }
 .top-bar-inner, .page { width: min(100% - 3rem, 78rem); margin-inline: auto; }
-.top-bar-inner { display: flex; align-items: center; gap: 0.7rem; min-height: 3.5rem; font-weight: 650; }
+.top-bar-inner { display: flex; align-items: center; height: 100%; }
+.home-link { display: flex; align-items: center; gap: 0.7rem; height: 100%; font-weight: 650; text-decoration: none; }
+.home-link, .home-link:visited { color: inherit; }
+.home-link:hover { color: var(--accent); }
+.home-link:focus-visible { border-radius: 0.25rem; outline-offset: -3px; }
 .workspace-mark {
   display: grid;
   place-items: center;
@@ -250,26 +261,27 @@ input:is([type="checkbox"], [type="radio"])[aria-disabled="true"] { opacity: 0.5
 .search-field .icon-button:hover { color: var(--ink); }
 .filter-error { display: flex; flex: 1 1 100%; align-items: center; gap: 0.75rem; color: var(--danger); font-size: 0.875rem; }
 
-/* Bulk actions stay in reach while scrolling a selection. */
+/* Bulk actions and their result stay in view while the list scrolls. */
 .bulk-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  min-height: 3.875rem;
+  min-height: var(--bulk-bar);
   padding: 0.5rem var(--gutter);
   border-top: 1px solid var(--line);
   background: var(--subtle);
   font-size: 0.875rem;
 }
-.bulk-bar.selecting { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--line); background: var(--tint); }
+.bulk-bar.pinned { position: sticky; top: var(--pinned-top); z-index: 6; border-bottom: 1px solid var(--line); background: var(--tint); }
 .bulk-bar label { display: flex; align-items: center; gap: 0.875rem; min-height: var(--control); margin-inline-end: auto; font-weight: 600; cursor: pointer; }
 .bulk-bar .select { width: 11rem; }
 .bulk-bar [role="alert"] { color: var(--danger); }
+.bulk-message { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 
 /* Results table */
-.table-scroll { overflow-x: auto; border-top: 1px solid var(--line); }
-.selecting + .table-scroll { border-top: 0; }
+.contact-table { border-top: 1px solid var(--line); }
+.pinned + .contact-table { border-top: 0; }
 table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 th, td { padding: 0.75rem; text-align: start; }
 th:first-child, td:first-child { width: 1px; padding-inline: var(--gutter) 0.125rem; }
@@ -283,7 +295,9 @@ tbody tr:has(input:checked), .contact-cards > li:has(input:checked) { background
 
 .contact-name { display: inline-flex; align-items: center; gap: 0.625rem; color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .contact-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* Long values wrap inside their column, so the table never needs its own sideways scroll. */
 tbody .contact-name { min-width: 9rem; }
+tbody .long-value { display: inline-block; min-width: 8.5rem; overflow-wrap: anywhere; }
 .initials {
   display: grid;
   flex: none;
@@ -316,12 +330,13 @@ tbody .contact-name { min-width: 9rem; }
 .directory > .list-message:not([role]) { padding-block: 3rem; color: var(--muted); text-align: center; }
 .list-message [role="alert"] { margin-bottom: 0.75rem; color: var(--danger); }
 .list-message[role="status"] { background: var(--tint); font-size: 0.9375rem; }
+.list-message.warning { color: var(--warning); background: var(--warning-tint); }
 .skeleton span { display: flex; align-items: center; height: 3.5rem; padding-inline: var(--gutter); border-top: 1px solid var(--line); }
 .skeleton span::before { content: ""; width: 65%; height: 0.75rem; border-radius: 1rem; background: var(--line); animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
 
-/* Pagination */
-.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.75rem var(--gutter); border-top: 1px solid var(--line); }
+/* Pagination. Rows above it load and change size, so it must not hold the scroll position. */
+.pagination { overflow-anchor: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.75rem var(--gutter); border-top: 1px solid var(--line); }
 .page-size { display: flex; align-items: center; gap: 0.625rem; }
 .page-size .field-label { margin: 0; }
 .page-size .select-control { width: 4.75rem; }
@@ -392,19 +407,19 @@ tbody .contact-name { min-width: 9rem; }
   .toolbar form { flex-basis: 100%; }
   .contact-details { padding-top: 0.5rem; }
   .contact-layout { grid-template-columns: minmax(0, 1fr); }
-  .table-scroll { display: none; }
+  .contact-table { display: none; }
   .contact-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
     gap: 1px;
     margin: 0;
     padding: 0;
+    overflow: clip;
     border-top: 1px solid var(--line);
-    background: var(--line);
     list-style: none;
   }
-  .selecting + .table-scroll + .contact-cards { border-top: 0; }
-  .contact-cards > li { position: relative; display: flex; gap: 0.875rem; min-width: 0; padding: 1rem; background: var(--surface); }
+  .pinned + .contact-table + .contact-cards { border-top: 0; }
+  .contact-cards > li { position: relative; display: flex; gap: 0.875rem; min-width: 0; padding: 1rem; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
   .contact-cards input { z-index: 1; margin-top: 0.375rem; }
   /* The whole card opens the contact. The checkbox sits above the stretched link. */
   .contact-cards .contact-name::after { content: ""; position: absolute; inset: 0; }
@@ -419,12 +434,16 @@ tbody .contact-name { min-width: 9rem; }
 }
 
 @media (max-width: 40rem) {
+  :root { --header: 3rem; }
+  /* Match a card's height, so a reload can return to the same scroll position before contacts arrive. */
+  .skeleton span { height: 11.5rem; }
   .toolbar > .select { flex: 1 1 calc(50% - 0.5rem); }
   .toolbar > .sort-control { display: flex; flex-basis: 12rem; align-items: center; gap: 0.75rem; }
   .sort-control .field-label { margin: 0; white-space: nowrap; }
   .sort-control .select-control { flex: 1; min-width: 0; }
-  .bulk-bar.selecting label { flex: 1 1 100%; min-height: 2rem; }
+  .bulk-bar.pinned label { flex: 1 1 100%; min-height: 2rem; }
   .bulk-bar .select { flex: 1; width: auto; }
+  .bulk-message { flex: 1 1 100%; justify-content: space-between; }
   /* Fixed rows keep the pager still while the numbers grow. The page number takes the spare width. */
   .pagination > * { flex: 1 1 100%; }
   .page-size { justify-content: space-between; }
@@ -440,6 +459,33 @@ tbody .contact-name { min-width: 9rem; }
   .profile-fields { gap: 1rem; }
   /* Short values share a row. Emails and phone numbers get the full width. */
   .profile-fields:not(.edit-fields) > div:nth-last-child(n + 3), .edit-fields > div:nth-child(n + 3) { grid-column: 1 / -1; }
+}
+
+/* Pin the header, column names and pager only where enough of the list stays visible.
+   Short screens and high zoom levels keep the whole height for contacts. */
+@media (min-height: 32rem) {
+  :root { --pinned-top: var(--header); }
+  .top-bar { position: sticky; top: 0; z-index: 10; }
+  .results { scroll-margin-top: var(--pinned-top); }
+  thead th { position: sticky; top: var(--pinned-top); z-index: 4; background: var(--surface); box-shadow: inset 0 -1px var(--line); }
+  tbody tr:first-child { border-top: 0; }
+  .pinned + .contact-table thead th { top: calc(var(--pinned-top) + var(--bulk-bar)); }
+  .pagination { position: sticky; bottom: 0; z-index: 5; border-radius: 0 0 0.6875rem 0.6875rem; background: var(--surface); }
+  /* Keep a control clear of the pinned rows when the keyboard moves focus to it. */
+  main :is(a, button, input, h1) { scroll-margin-block: 11rem 5rem; }
+  /* Pinned controls are always in view, so focusing one must not move the page. */
+  :is(.pinned, .pagination) :is(button, input) { scroll-margin-block: 0; }
+}
+@media (min-height: 32rem) and (max-width: 40rem) {
+  /* Only the page buttons stay pinned. Their siblings wait at the end of the list. */
+  .pagination { display: contents; }
+  .pagination > * { overflow-anchor: none; padding-inline: var(--gutter); }
+  .page-size { padding-block: 0.75rem 0.5rem; border-top: 1px solid var(--line); }
+  .page-size button { scroll-margin-block: 5rem; }
+  .page-buttons { position: sticky; bottom: 0; z-index: 5; margin-top: 0.5rem; padding-block: 0.5rem; border-top: 1px solid var(--line); border-radius: 0 0 0.6875rem 0.6875rem; background: var(--surface); }
+  /* The tag bar takes the header's place, so the two never stack on a small screen. */
+  :root:has(.pinned) { --pinned-top: 0rem; }
+  :root:has(.pinned) .top-bar { position: static; }
 }
 
 @media (pointer: coarse) {

@@ -150,6 +150,8 @@ async function writeTags<T>(url: string, options: RequestInit): Promise<T> {
   return response.json()
 }
 
+export type ContactTagChange = ReturnType<typeof useContactTag>
+
 export function useContactTag(id: string) {
   const syncContact = useSyncContact(id)
   return useMutation({
@@ -161,6 +163,8 @@ export function useContactTag(id: string) {
     onSuccess: saved => syncContact(saved, false),
   })
 }
+
+export type BulkTag = ReturnType<typeof useBulkTag>
 
 export function useBulkTag() {
   const client = useQueryClient()

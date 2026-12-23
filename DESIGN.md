@@ -50,7 +50,7 @@ Indexes cover the name key with ID, the creation date with ID, and activity by c
 | `POST /api/contacts/bulk-tags` | Accepts a tag ID and 1–25 unique contact IDs. Validates the targets and applies the assignment atomically. Returns added and already-assigned counts. |
 | `GET /api/contacts/:id/activity` | Returns up to 20 recent events newest first, with ID as the tie-breaker. |
 
-Errors share an envelope with `code`, `message`, and optional `fieldErrors`. Invalid input or an invalid cursor returns 400 and an unknown resource returns 404. A duplicate email returns 409 with `EMAIL_IN_USE`. A stale edit returns 409 with `STALE_CONTACT_VERSION` and the latest contact.
+Errors share an envelope with `code`, `message`, and optional `fieldErrors`. Invalid input or an invalid cursor returns 400, an unknown resource or route returns 404, and an unsupported body encoding returns 415. A duplicate email returns 409 with `EMAIL_IN_USE`. A stale edit returns 409 with `STALE_CONTACT_VERSION` and the latest contact.
 
 ## Search and navigation
 
@@ -66,12 +66,14 @@ A cursor has no page number, so the API counts the matches and those before the 
 
 The contact page and its editor load when a contact is first opened, which keeps them out of the directory's initial download. If that request fails, the page offers a reload.
 
+The header, column names and pager stay pinned while the list scrolls. On a phone only the page buttons stay, and the tag bar replaces the header during a selection, so contacts keep most of the screen. Screens under 32rem tall pin only the tag bar. The tag bar also stays for the result of an assignment, which appears where the button was pressed and still arrives if the page changes first. Next and Previous start the new page from its first contact, while Back returns to the earlier scroll position, even after the discard dialog. The logo is a plain link that reloads the app, which clears the search, filters and selection, and the browser warns first if edits are unsaved.
+
 ## Editing, tags, and activity
 
 An edit is a conditional update on contact ID and submitted version, inside a transaction. When a field changes, the same transaction increments the version, sets the timestamp, and records `CONTACT_UPDATED`. A stale write never creates an activity record. The database's unique constraint has the final say when two requests claim the same email.
 
 On a stale response, the editor compares three versions of each field: the original, the local draft, and the latest from the server. Changes made on one side only are combined. If both sides changed a field differently, the editor shows both values and asks the user to choose. Saving again takes a separate click and sends only the differences from the latest version. A second conflict follows the same flow.
 
-A tag change alone also makes an edit stale, because an editor should know the record changed since they opened it. The review lists the tags added and removed, and a tag-only conflict needs no field choices. Unsaved drafts are protected during in-app navigation, on reload, and when the tab closes. Save is disabled while a request is pending, which prevents duplicate submissions.
+A tag change alone also makes an edit stale, because an editor should know the record changed since they opened it. The review lists the tags added and removed, and a tag-only conflict needs no field choices. If the user's own tag change is still running when they start an edit, Save waits for it and the draft moves to the new version. This happens only when the version advanced by exactly one, so another person's change still needs a review. Unsaved drafts are protected during in-app navigation, on reload, and when the tab closes. Save is disabled while a request is pending, which prevents duplicate submissions.
 
 Tag requests state the desired result, so they are safe to repeat. When membership changes, one transaction updates the join row, the contact's version and timestamp, and the activity history. Repeating a finished request adds no event. Bulk assignment follows the same rules in a single transaction and fails as a whole if any target is invalid.

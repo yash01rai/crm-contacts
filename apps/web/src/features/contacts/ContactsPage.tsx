@@ -1,9 +1,9 @@
-import { useId, useRef } from 'react'
+import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { Select } from '../../components/Select'
-import { InvalidCursorError, useContacts } from './contacts-api'
-import { ContactResults } from './ContactResults'
+import { InvalidCursorError, useBulkTag, useContacts } from './contacts-api'
+import { BulkMessage, ContactResults } from './ContactResults'
 import { ContactFilters } from './ContactFilters'
 import { pagePosition } from './page-position'
 import { pageSizes, sortOptions, useContactListParams } from './useContactListParams'
@@ -15,6 +15,7 @@ export function ContactsPage() {
   // Tie the label and validation hint to this input even if another search form mounts.
   const searchId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   // Only the URL's validated term drives the query key while the user types.
   const {
     draft, setDraft, criteria, error, submit, clear, changeView, clearAll, goToPage, searchPending,
@@ -31,6 +32,13 @@ export function ContactsPage() {
   // Placeholder rows may use the previous page size, so only number a page for its own criteria.
   const position = contacts.isPlaceholderData ? null : pagePosition({ offset, total }, rows.length, criteria.limit)
   const matches = `${total} ${total === 1 ? 'contact' : 'contacts'}`
+  // The request outlives the page it started on, so its result can still be shown after Next.
+  const bulk = useBulkTag()
+  const view = JSON.stringify(criteria)
+  // A result shown on the previous page leaves with it. One still on its way stays.
+  const clearShownResult = useEffectEvent(() => { if (!bulk.isPending) bulk.reset() })
+  useEffect(() => clearShownResult(), [view])
+
   // A request can be in progress while rows from the previous search are visible.
   const status = contacts.isFetching
     ? 'Loading contacts…'
@@ -41,6 +49,12 @@ export function ContactsPage() {
   function pressAndLeave(action: () => void) {
     action()
     heading.current?.focus()
+  }
+
+  // Next is often pressed at the end of the list. Start the new page from its first contact.
+  function turnPage(boundary: Parameters<typeof goToPage>[0]) {
+    goToPage(boundary)
+    if (results.current && results.current.getBoundingClientRect().top < 0) results.current.scrollIntoView()
   }
 
   return (
@@ -119,10 +133,12 @@ export function ContactsPage() {
           </div>
         )}
         {/* Selection belongs to this page only. A new search or cursor starts empty. */}
-        {rows.length > 0 && (
-          <ContactResults key={JSON.stringify(criteria)} contacts={rows} busy={busy}
-            sort={criteria.sort} order={criteria.order} />
-        )}
+        {rows.length > 0 ? (
+          <div ref={results} className="results">
+            <ContactResults key={view} contacts={rows} busy={busy} bulk={bulk}
+              sort={criteria.sort} order={criteria.order} />
+          </div>
+        ) : !bulk.isIdle && <div className="bulk-bar"><BulkMessage bulk={bulk} /></div>}
         <nav className="pagination" aria-label="Contact pages">
           <Select label="Rows per page" className="page-size" options={sizeChoices} value={String(criteria.limit)}
             onChange={(value) => changeView({ limit: Number(value) })} />
@@ -130,13 +146,13 @@ export function ContactsPage() {
           {/* Send the opaque token back exactly as the API supplied it. */}
           <div className="page-buttons">
             <Button variant="secondary" disabled={busy || !previousCursor}
-              onClick={() => previousCursor && goToPage({ before: previousCursor })}>
+              onClick={() => previousCursor && turnPage({ before: previousCursor })}>
               Previous
             </Button>
             {/* Keep the space while loading so the buttons stay under the pointer. */}
             <span className="page-number">{position && `Page ${position.page} of ${position.pages}`}</span>
             <Button variant="secondary" disabled={busy || !nextCursor}
-              onClick={() => nextCursor && goToPage({ after: nextCursor })}>
+              onClick={() => nextCursor && turnPage({ after: nextCursor })}>
               Next
             </Button>
           </div>

@@ -31,11 +31,13 @@ function useDraftProtection(dirty: boolean, pending: boolean) {
 
 interface EditProps {
   original: Contact
+  // A tag change is still running and will advance the contact's version.
+  waiting: boolean
   onReview: (latest: Contact) => void
   onFinish: (saved: boolean) => void
 }
 
-export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
+export function ContactEditForm({ original, waiting, onReview, onFinish }: EditProps) {
   // Initialize once when Edit mounts the form. Refetches must never reset typed input.
   const [draft, setDraft] = useState(() => createDraft(original))
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
@@ -65,7 +67,7 @@ export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!dirty || blocked) return
+    if (!dirty || blocked || waiting) return
     setTouched(Object.fromEntries(fields.map(({ name }) => [name, true])))
     // Reveal all errors on submit, moving keyboard focus to the first invalid field.
     const invalid = fields.find(({ name }) => errors[name])
@@ -139,7 +141,7 @@ export function ContactEditForm({ original, onReview, onFinish }: EditProps) {
           if (dirty) setCancelling(true)
           else onFinish(false)
         }}>Cancel</Button>
-        <Button type="submit" disabled={!dirty || blocked}>Save changes</Button>
+        <Button type="submit" disabled={!dirty || blocked || waiting}>Save changes</Button>
       </div>
       {/* Cancel and in-app navigation both end the draft, so they share one confirmation. */}
       <ConfirmDialog open={cancelling || leaving} title="Discard unsaved changes?"

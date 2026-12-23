@@ -128,9 +128,9 @@ test('mobile tag toggle and recent activity survive reload and failed bulk assig
   await choose(page, 'Tag to assign', 'VIP')
   await page.route('**/api/contacts/bulk-tags', route => route.fulfill({ status: 500 }), { times: 1 })
   await button(page, 'Assign to 5').click()
-  await page.getByText(/Could not confirm assignment/).waitFor()
+  await page.getByText(/Could not confirm VIP was added/).waitFor()
   await button(page, 'Assign to 5').click()
-  await page.getByText(/Added to 4. Already assigned to 1/).waitFor()
+  await page.getByText('VIP added to 4 contacts. 1 already had it.').waitFor()
   assert.equal(await page.locator('.contact-cards .tags').getByText('VIP', { exact: true }).count(), 5)
 })
 
@@ -293,10 +293,9 @@ test('long values and dropdown menus fit phone and desktop sizes', async t => {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   for (const width of [320, 375, 820, 1280]) {
     await page.setViewportSize({ width, height: 700 })
-    // The card clips its overflow, so measure the last button against the pager itself.
-    const pager = await page.getByRole('navigation', { name: 'Contact pages' }).boundingBox()
+    const card = await page.getByRole('region', { name: 'Contact directory' }).boundingBox()
     const next = await button(page, 'Next').boundingBox()
-    assert.ok(next.x + next.width < pager.x + pager.width, `Next is fully visible at ${width}px`)
+    assert.ok(next.x + next.width < card.x + card.width, `Next is fully visible at ${width}px`)
     for (const name of ['Company', 'Tag', 'Sort by', 'Rows per page']) {
       await select(page, name).click()
       const box = await page.getByRole('listbox').boundingBox()
@@ -351,7 +350,7 @@ test('keyboard focus stays put while pages, tags and bulk changes load', async t
   // The bulk controls disappear after assigning, so focus moves to the checkbox beside them.
   await page.getByLabel('Select page').check()
   await choose(page, 'Tag to assign', 'VIP')
-  await pressTwice('Assign to 5', '**/api/contacts/bulk-tags', page.getByText(/^Added to \d/),
+  await pressTwice('Assign to 5', '**/api/contacts/bulk-tags', page.getByText(/^VIP added to \d/),
     { busyName: 'Assigning…', next: page.getByLabel('Select page') })
 
   // Clear all, First page and Try again also disappear, so focus moves to the heading.
@@ -450,6 +449,73 @@ test('the pager shows the current page through navigation, reload and a new page
   await page.getByRole('searchbox').fill('no such contact')
   await page.getByText('0 contacts', { exact: true }).waitFor()
   assert.equal(await page.getByText(/^Page \d/).count(), 0)
+})
+
+test('pinned rows stay in view and Next starts the new page from its first contact', async t => {
+  const page = await open(t, '/?limit=10')
+  const home = page.getByRole('link', { name: 'CRM Workspace home' })
+  const pages = number => page.getByText(`Page ${number} of 2`, { exact: true }).waitFor()
+  const box = locator => locator.filter({ visible: true }).first().boundingBox()
+  const scrollTo = y => page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y)
+  for (const [width, height] of [[1280, 560], [820, 700], [375, 667]]) {
+    const size = `at ${width}px`
+    await page.setViewportSize({ width, height })
+    await pages(1)
+    await scrollTo(300)
+    const header = await box(home)
+    assert.ok(header.y >= 0 && header.y < 10, `The header is pinned ${size}`)
+    const next = await box(button(page, 'Next'))
+    assert.ok(next.y > height - 80 && next.y + next.height <= height, `Next is pinned ${size}`)
+    if (width === 1280) {
+      const column = await box(page.getByRole('columnheader', { name: 'Name' }))
+      assert.ok(Math.abs(column.y - 56) <= 1, 'Column names sit under the header')
+    }
+
+    await scrollTo(100_000)
+    await button(page, 'Next').click()
+    await pages(2)
+    const first = await box(page.locator('.contact-name'))
+    assert.ok(first.y > 56 && first.y < 200, `The first contact is on screen ${size}`)
+    await scrollTo(0)
+    await button(page, 'Previous').click()
+    await pages(1)
+    assert.equal(await page.evaluate(() => scrollY), 0, `Paging from the top does not scroll ${size}`)
+  }
+
+  // On a phone, the tag bar takes the header's place instead of stacking below it.
+  await scrollTo(400)
+  await page.getByRole('list', { name: 'Contacts' }).getByRole('checkbox').nth(2).check()
+  await scrollTo(400)
+  assert.ok((await box(page.getByRole('checkbox', { name: 'Select page' }))).y < 48)
+  assert.ok((await home.boundingBox()).y < 0)
+
+  // A short screen keeps its height for contacts.
+  await page.setViewportSize({ width: 740, height: 360 })
+  await scrollTo(400)
+  assert.ok((await home.boundingBox()).y < 0)
+})
+
+test('the logo returns to a fresh first page and warns before losing edits', async t => {
+  const page = await open(t, '/?q=ca&sort=createdAt&limit=10')
+  const home = page.getByRole('link', { name: 'CRM Workspace home' })
+  const search = page.getByRole('searchbox')
+  await page.getByRole('link', { name: 'Casey Morgan' }).first().waitFor()
+  await search.fill('unfinished')
+  await home.click()
+  await page.getByText('1–5 of 18 contacts', { exact: true }).waitFor()
+  assert.equal(page.url(), root + '/')
+  assert.equal(await search.inputValue(), '')
+
+  await page.goto(root + '/contacts/seed-contact-15')
+  await edit(page)
+  await page.fill('#company', 'Unsaved office')
+  const warning = page.waitForEvent('dialog')
+  const pressed = home.click({ noWaitAfter: true })
+  const dialog = await warning
+  assert.equal(dialog.type(), 'beforeunload')
+  await dialog.dismiss()
+  await pressed
+  assert.equal(await page.inputValue('#company'), 'Unsaved office')
 })
 
 test('the sorted column tells screen readers its direction', async t => {
@@ -705,4 +771,169 @@ test('closing the tab warns only while edits are unsaved', async t => {
   ])
   await page.close({ runBeforeUnload: true })
   assert.equal(await outcome, 'closed')
+})
+
+// Pause a request until the test lets it finish.
+async function hold(page, url, respond = route => route.continue()) {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route(url, async route => {
+    await gate
+    await respond(route)
+  }, { times: 1 })
+  return release
+}
+const scrollTo = (page, y) => page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), y)
+const scrolled = (page, y) => page.waitForFunction(y => Math.abs(scrollY - y) <= 1, y)
+
+test('the bulk tag result stays in view while scrolled and after a page change', async t => {
+  const page = await open(t, '/?limit=10')
+  const inView = async locator => {
+    await locator.waitFor()
+    const { y, height } = await locator.boundingBox()
+    assert.ok(y >= 0 && y + height <= page.viewportSize().height, `The result is on screen, not at ${y}px`)
+  }
+  const dismiss = button(page, 'Dismiss message')
+  for (const [width, height] of [[1280, 500], [375, 667]]) {
+    await page.setViewportSize({ width, height })
+    await page.getByText('1–10 of 18 contacts').waitFor()
+    const last = page.getByRole('checkbox', { name: /^Select (?!page)/ }).last()
+    await last.check()
+    await choose(page, 'Tag to assign', 'Lead')
+    assert.ok(await page.evaluate(() => scrollY) > 0)
+    await button(page, 'Assign to 1').click()
+    await inView(page.getByText(/^Lead added to \d contact/))
+    const { y } = await last.boundingBox()
+    await dismiss.click()
+    await dismiss.waitFor({ state: 'hidden' })
+    assert.ok(Math.abs((await last.boundingBox()).y - y) <= 1, 'Dismissing does not move the contacts')
+  }
+
+  // Leave the page while the request runs. Its result, good or bad, still arrives.
+  for (const [respond, result] of [
+    [undefined, /^Lead added to/],
+    [route => route.fulfill({ status: 500 }), /^Could not confirm Lead was added/],
+  ]) {
+    await page.goto(root + '/?limit=10')
+    await page.getByLabel('Select page').check()
+    await choose(page, 'Tag to assign', 'Lead')
+    const release = await hold(page, '**/api/contacts/bulk-tags', respond)
+    await button(page, 'Assign to 10').click()
+    await button(page, 'Next').click()
+    await page.getByText('Adding Lead…').waitFor()
+    release()
+    await inView(page.getByText(result))
+    // Once shown, it leaves with the page.
+    await button(page, 'Previous').click()
+    await page.getByText('1–10 of 18 contacts').waitFor()
+    assert.equal(await page.getByText(result).count(), 0)
+  }
+
+  // A search without matches has no tag bar, but still reports the result.
+  await page.getByLabel('Select page').check()
+  await choose(page, 'Tag to assign', 'Lead')
+  const release = await hold(page, '**/api/contacts/bulk-tags')
+  await button(page, 'Assign to 10').click()
+  await search(page).fill('no such contact')
+  await page.getByText('No contacts match this search.').waitFor()
+  release()
+  await page.getByText(/^Lead added to/).waitFor()
+})
+
+test('editing during your own tag change saves without a conflict', async t => {
+  const path = '/contacts/seed-contact-17'
+  const page = await open(t, path)
+  const release = await hold(page, '**/seed-contact-17/tags/*')
+  await page.getByRole('button', { name: 'VIP', pressed: false }).click()
+  await edit(page)
+  await page.fill('#company', 'Quick office')
+  await page.getByText('Updating tags…').waitFor()
+  assert.ok(await button(page, 'Save changes').isDisabled())
+  // Enter in a field must wait as well.
+  await page.press('#company', 'Enter')
+  release()
+  await page.getByText('Updating tags…').waitFor({ state: 'hidden' })
+  assert.equal(await page.getByText(/changed elsewhere/).count(), 0)
+  assert.equal(await page.inputValue('#company'), 'Quick office')
+  await save(page)
+  await saved(page)
+  const current = await (await fetch(root + '/api' + path)).json()
+  assert.equal(current.company, 'Quick office')
+  assert.ok(current.tags.some(tag => tag.id === 'vip'))
+})
+
+test('another person editing during your tag change still needs a review, shown as a warning', async t => {
+  const path = '/contacts/seed-contact-18'
+  const page = await open(t, path)
+  const background = locator => locator.evaluate(node => getComputedStyle(node).backgroundColor)
+  const release = await hold(page, '**/seed-contact-18/tags/*')
+  await button(page, 'VIP').click()
+  await edit(page)
+  await page.fill('#company', 'My office')
+  const { version } = await (await fetch(root + '/api' + path)).json()
+  const other = await fetch(root + '/api' + path, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, changes: { company: 'Their office' } }),
+  })
+  assert.equal(other.status, 200)
+  release()
+  const notice = page.getByText(/changed elsewhere/)
+  await notice.waitFor()
+  const warning = await background(notice)
+  await save(page)
+  await page.getByLabel('Keep mine — My office').check()
+  await page.getByLabel('Use latest — Their office').waitFor()
+  await button(page, 'Apply to draft').click()
+  await save(page)
+  await saved(page)
+  assert.notEqual(warning, await background(page.getByText('Contact saved.')))
+})
+
+test('the list keeps its scroll position after discarding edits, and new pages start at the top', async t => {
+  const page = await open(t, '/?limit=10')
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.getByText('1–10 of 18 contacts').waitFor()
+  const link = page.getByRole('list', { name: 'Contacts' }).getByRole('link').nth(4)
+  for (const leave of [() => button(page, 'Back to contacts').click(), () => page.goBack()]) {
+    // Place the link mid-screen so that pressing it does not scroll the page first.
+    await link.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const position = await page.evaluate(() => scrollY)
+    assert.ok(position > 300)
+    await link.click()
+    await button(page, 'Edit contact').waitFor()
+    await scrolled(page, 0)
+    await edit(page)
+    await page.fill('#company', 'Unsaved office')
+    await leave()
+    await button(page, 'Discard changes').click()
+    await page.getByText('1–10 of 18 contacts').waitFor()
+    await scrolled(page, position)
+  }
+
+  // A reload keeps the position too, even while contacts are still loading.
+  await scrollTo(page, 700)
+  const release = await hold(page, '**/api/contacts?*')
+  await page.reload()
+  await page.getByText('Loading contacts…').waitFor()
+  release()
+  await page.getByText('1–10 of 18 contacts').waitFor()
+  await scrolled(page, 700)
+
+  // Filtering keeps the position. The logo opens a new page, even after leaving one part way down.
+  await scrollTo(page, 150)
+  await select(page, 'Sort by').click()
+  const position = await page.evaluate(() => scrollY)
+  assert.ok(position > 0)
+  await page.keyboard.type('name z')
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/order=desc/)
+  await page.getByText('1–10 of 18 contacts').waitFor()
+  await scrolled(page, position)
+  await page.goto(root + '/')
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  await scrollTo(page, 300)
+  await page.getByRole('link', { name: 'CRM Workspace home' }).click()
+  await page.waitForFunction(() => scrollY === 0)
+  await page.getByText('1–5 of 18 contacts').waitFor()
+  assert.equal(await page.evaluate(() => scrollY), 0)
 })
